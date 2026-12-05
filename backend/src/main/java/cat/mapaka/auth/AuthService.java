@@ -8,7 +8,6 @@ import cat.mapaka.user.User;
 import cat.mapaka.user.UserRepository;
 import cat.mapaka.user.UserRole;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,25 +19,26 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final ChildProfileRepository childProfileRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final PinVerifier pinVerifier;
     private final JwtService jwtService;
 
     public AuthService(
             UserRepository userRepository,
             ChildProfileRepository childProfileRepository,
-            PasswordEncoder passwordEncoder,
+            PinVerifier pinVerifier,
             JwtService jwtService) {
         this.userRepository = userRepository;
         this.childProfileRepository = childProfileRepository;
-        this.passwordEncoder = passwordEncoder;
+        this.pinVerifier = pinVerifier;
         this.jwtService = jwtService;
     }
 
-    @Transactional
+    // noRollbackFor: el comptador d'errors s'ha de desar encara que el login falli.
+    @Transactional(noRollbackFor = DomainException.class)
     public LoginResult login(LoginRequest request) {
         User user = resolveUser(request);
 
-        if (!user.isActive() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!user.isActive() || !pinVerifier.verify(user, request.password())) {
             throw new DomainException("INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED, "Credencials incorrectes");
         }
 
@@ -81,7 +81,7 @@ public class AuthService {
         if (request.familyId() == null) {
             throw new DomainException("INVALID_LOGIN_REQUEST", HttpStatus.BAD_REQUEST, "Cal indicar familyId + username + PIN");
         }
-        return userRepository.findByFamilyIdAndUsername(request.familyId(), request.username())
+        return userRepository.findForPinCheck(request.familyId(), request.username())
                 .orElseThrow(() -> new DomainException("INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED, "Credencials incorrectes"));
     }
 

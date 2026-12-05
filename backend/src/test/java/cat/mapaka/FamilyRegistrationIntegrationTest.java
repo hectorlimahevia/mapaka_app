@@ -105,7 +105,7 @@ class FamilyRegistrationIntegrationTest {
     @Test
     @Transactional
     void register_createsFamilyAndFirstParent_recoveryCodeAndPinAreNeverStoredInPlainText() {
-        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "1111");
+        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "4826");
 
         assertThat(registered.auth().role()).isEqualTo(UserRole.PARENT);
         assertThat(registered.recoveryCode()).isNotBlank();
@@ -117,44 +117,44 @@ class FamilyRegistrationIntegrationTest {
         assertThat(passwordEncoder.matches(registered.recoveryCode(), family.getRecoveryCodeHash())).isTrue();
 
         User parent = userRepository.findById(registered.auth().userId()).orElseThrow();
-        assertThat(parent.getPasswordHash()).isNotEqualTo("1111");
-        assertThat(passwordEncoder.matches("1111", parent.getPasswordHash())).isTrue();
+        assertThat(parent.getPasswordHash()).isNotEqualTo("4826");
+        assertThat(passwordEncoder.matches("4826", parent.getPasswordHash())).isTrue();
     }
 
     @Test
     @Transactional
     void addChildWithPin_createsChildProfileWithHashedPin_notPlainText() {
-        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "1111");
+        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "4826");
         AuthenticatedUser parent = asParent(registered);
         authenticateAs(parent);
 
         ChildDetailResponse childResponse = childManagementController
-                .create(new CreateChildRequest("Kid", LocalDate.of(2016, 1, 1), null, null, "5678", "ca"), parent)
+                .create(new CreateChildRequest("Kid", LocalDate.of(2016, 1, 1), null, null, "7391", "ca"), parent)
                 .getBody();
 
         assertThat(childResponse.displayName()).isEqualTo("Kid");
         ChildProfile child = childProfileRepository.findById(childResponse.childId()).orElseThrow();
         User childUser = child.getUser();
         assertThat(childUser.getRole()).isEqualTo(UserRole.CHILD);
-        assertThat(childUser.getPasswordHash()).isNotEqualTo("5678");
-        assertThat(passwordEncoder.matches("5678", childUser.getPasswordHash())).isTrue();
+        assertThat(childUser.getPasswordHash()).isNotEqualTo("7391");
+        assertThat(passwordEncoder.matches("7391", childUser.getPasswordHash())).isTrue();
     }
 
     @Test
     @Transactional
     void recover_withValidCode_letsResetPinAndConsumesTheCode() {
-        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "1111");
+        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "4826");
         AuthResponse auth = registered.auth();
 
         RecoverResponse recovered = authController
                 .recover(new RecoverRequest(auth.familyId(), registered.recoveryCode())).getBody();
         assertThat(recovered.recoveryToken()).isNotBlank();
 
-        authController.recoverResetPin(new RecoverResetPinRequest(recovered.recoveryToken(), "9999"));
+        authController.recoverResetPin(new RecoverResetPinRequest(recovered.recoveryToken(), "2580"));
 
         User parent = userRepository.findById(auth.userId()).orElseThrow();
-        assertThat(passwordEncoder.matches("1111", parent.getPasswordHash())).isFalse();
-        assertThat(passwordEncoder.matches("9999", parent.getPasswordHash())).isTrue();
+        assertThat(passwordEncoder.matches("4826", parent.getPasswordHash())).isFalse();
+        assertThat(passwordEncoder.matches("2580", parent.getPasswordHash())).isTrue();
 
         // El codi ja s'ha consumit: tornar-lo a fer servir ha de fallar, encara que el text sigui correcte.
         assertThatThrownBy(() -> authController.recover(new RecoverRequest(auth.familyId(), registered.recoveryCode())))
@@ -165,7 +165,7 @@ class FamilyRegistrationIntegrationTest {
     @Test
     @Transactional
     void recover_withWrongCode_isRejectedWithoutConsumingTheRealOne() {
-        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "1111");
+        FamilyRegisterResponse registered = register("Test" + UUID.randomUUID(), "4826");
         AuthResponse auth = registered.auth();
 
         assertThatThrownBy(() -> authController.recover(new RecoverRequest(auth.familyId(), "WRONGCODE")))
@@ -182,8 +182,8 @@ class FamilyRegistrationIntegrationTest {
     @Transactional
     void lookup_byExactFamilyCode_findsTheRightFamilyAmongDuplicateNames() {
         String sharedName = "Gonzalez" + UUID.randomUUID();
-        FamilyRegisterResponse first = register(sharedName, "1111");
-        FamilyRegisterResponse second = register(sharedName, "2222");
+        FamilyRegisterResponse first = register(sharedName, "4826");
+        FamilyRegisterResponse second = register(sharedName, "4826");
 
         // Mateix nom, codis diferents.
         assertThat(first.familyCode()).isNotEqualTo(second.familyCode());

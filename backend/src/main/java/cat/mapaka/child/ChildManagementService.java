@@ -17,6 +17,7 @@ import cat.mapaka.screentime.ScreenTimeTransactionRepository;
 import cat.mapaka.settlement.MonthlySettlementRepository;
 import cat.mapaka.task.TaskAssignmentRepository;
 import cat.mapaka.task.TaskCompletionRepository;
+import cat.mapaka.user.PinPolicy;
 import cat.mapaka.user.User;
 import cat.mapaka.user.UserRepository;
 import cat.mapaka.user.UserRole;
@@ -95,6 +96,7 @@ public class ChildManagementService {
             throw new DomainException("INVALID_CHILD_COLOR", HttpStatus.BAD_REQUEST,
                     "El color triat no forma part de la paleta permesa");
         }
+        PinPolicy.requireStrong(request.pin());
         User user = userRepository.save(User.builder()
                 .family(family)
                 .username(usernameAllocator.allocate(family.getId(), request.displayName()))

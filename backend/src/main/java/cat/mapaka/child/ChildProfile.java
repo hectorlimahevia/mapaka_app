@@ -57,6 +57,10 @@ public class ChildProfile {
     @Column(name = "can_log_expenses", nullable = false)
     private boolean canLogExpenses;
 
+    /** Un PARENT permet que aquest fill activi la biometria al seu propi dispositiu. */
+    @Column(name = "biometric_allowed", nullable = false)
+    private boolean biometricAllowed;
+
     @Column(nullable = false)
     private boolean active;
 

@@ -462,6 +462,8 @@
     "INVALID_TASK_TYPE": "Aquesta acció no és vàlida per a aquest tipus de tasca.",
     "INVALID_TASK_PENALTY": "Aquesta tasca no té cap penalització configurada.",
     "INVALID_CURRENT_PIN": "El PIN actual no és correcte.",
+    "ACCOUNT_LOCKED": "Massa intents. Torna-ho a provar d'aquí a {n} minut. | Massa intents. Torna-ho a provar d'aquí a {n} minuts.",
+    "WEAK_PIN": "Aquest PIN és massa fàcil. Evita repetir el mateix dígit i les seqüències com 1234.",
     "GOAL_INVITATION_NOT_FOUND": "No s'ha trobat aquesta invitació.",
     "GOAL_INVITATION_ALREADY_RESOLVED": "Aquesta invitació ja s'ha resolt.",
     "CHILD_EXPENSES_DISABLED": "Aquest fill no pot registrar els seus propis gastos.",

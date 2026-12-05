@@ -462,6 +462,8 @@
     "INVALID_TASK_TYPE": "Esta acción no es válida para este tipo de tarea.",
     "INVALID_TASK_PENALTY": "Esta tarea no tiene ninguna penalización configurada.",
     "INVALID_CURRENT_PIN": "El PIN actual no es correcto.",
+    "ACCOUNT_LOCKED": "Demasiados intentos. Vuelve a intentarlo en {n} minuto. | Demasiados intentos. Vuelve a intentarlo en {n} minutos.",
+    "WEAK_PIN": "Este PIN es demasiado fácil. Evita repetir el mismo dígito y las secuencias como 1234.",
     "GOAL_INVITATION_NOT_FOUND": "No se ha encontrado esta invitación.",
     "GOAL_INVITATION_ALREADY_RESOLVED": "Esta invitación ya se ha resuelto.",
     "CHILD_EXPENSES_DISABLED": "Este hijo no puede registrar sus propios gastos.",

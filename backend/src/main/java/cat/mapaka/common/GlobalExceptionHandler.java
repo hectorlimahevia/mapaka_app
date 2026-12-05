@@ -1,5 +1,6 @@
 package cat.mapaka.common;
 
+import cat.mapaka.auth.AccountLockedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleDomainException(DomainException ex, HttpServletRequest request) {
         return ResponseEntity.status(ex.status())
                 .body(new ErrorResponse(Instant.now(), ex.status().value(), ex.code(), ex.getMessage(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(AccountLockedException.class)
+    public ResponseEntity<ErrorResponse> handleAccountLocked(AccountLockedException ex, HttpServletRequest request) {
+        return ResponseEntity.status(ex.status())
+                .body(new ErrorResponse(Instant.now(), ex.status().value(), ex.code(), ex.getMessage(),
+                        request.getRequestURI(), ex.minutesLeft()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

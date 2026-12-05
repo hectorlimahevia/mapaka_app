@@ -7,6 +7,8 @@ import cat.mapaka.auth.RecoverResponse;
 import cat.mapaka.common.DomainException;
 import cat.mapaka.security.AuthenticatedUser;
 import cat.mapaka.security.JwtService;
+import cat.mapaka.auth.PinVerifier;
+import cat.mapaka.user.PinPolicy;
 import cat.mapaka.user.User;
 import cat.mapaka.user.UserRepository;
 import cat.mapaka.user.UserRole;
@@ -55,6 +57,7 @@ public class FamilyRegistrationService {
 
     @Transactional
     public RegisterResult register(FamilyRegisterRequest request) {
+        PinPolicy.requireStrong(request.parentPin());
         Family family = familyRepository.save(Family.builder()
                 .name(request.familyName())
                 .familyCode(generateUniqueFamilyCode())
@@ -91,6 +94,7 @@ public class FamilyRegistrationService {
 
     @Transactional
     public void addParent(AddParentRequest request, AuthenticatedUser actingUser) {
+        PinPolicy.requireStrong(request.pin());
         Family family = familyRepository.findById(actingUser.familyId())
                 .orElseThrow(() -> new DomainException("FAMILY_NOT_FOUND", HttpStatus.NOT_FOUND, "Família no trobada"));
         userRepository.save(User.builder()
@@ -133,7 +137,9 @@ public class FamilyRegistrationService {
         User user = userRepository.findById(claims.userId())
                 .filter(u -> u.getFamily().getId().equals(claims.familyId()))
                 .orElseThrow(() -> new DomainException("INVALID_TOKEN", HttpStatus.UNAUTHORIZED, "Token de recuperació no vàlid"));
+        PinPolicy.requireStrong(request.newPin());
         user.setPasswordHash(passwordEncoder.encode(request.newPin()));
+        PinVerifier.clearFailures(user);
         userRepository.save(user);
     }
 

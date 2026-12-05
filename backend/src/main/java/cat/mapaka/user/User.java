@@ -53,6 +53,16 @@ public class User {
     @Column(nullable = false)
     private boolean active;
 
+    /** Errors de PIN consecutius; en arribar al límit es bloqueja i torna a 0. */
+    @Column(name = "failed_pin_attempts", nullable = false)
+    private int failedPinAttempts;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
+
+    @Column(name = "biometric_enabled", nullable = false)
+    private boolean biometricEnabled;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
