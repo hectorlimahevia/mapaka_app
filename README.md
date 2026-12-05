@@ -103,6 +103,13 @@ This was built from a complete functional specification, broken into an ordered 
 
 **Next up:** CI pipeline, frontend unit tests.
 
+## Sign-in security
+
+- Five wrong PINs in a row lock the account for 15 minutes; repeated digits and straight sequences are rejected when a PIN is set.
+- The Android app offers optional fingerprint sign-in (for a child, only if a parent allows it). The PIN is encrypted with an Android Keystore key that requires a fingerprint for each read, and the app then performs the normal PIN login, so the lockout applies to it too. Android confirms that *a* fingerprint enrolled on the device was used, not *whose* it was: don't turn it on for an account on a device where other people have their fingerprints enrolled.
+
+**Known limitation:** profile lists are public (the login screen needs them), so anyone who knows a family's name or code can lock one of its accounts by entering wrong PINs. Another adult can unlock it by resetting the PIN. Accepted at the current scale.
+
 ## Author
 
 **Héctor Lima Hevia**

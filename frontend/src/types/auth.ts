@@ -19,6 +19,13 @@ export interface PinLoginRequest {
   password: string
 }
 
+export interface BiometricStatus {
+  allowed: boolean
+  enabled: boolean
+  username: string
+  displayName: string
+}
+
 export interface FamilySummary {
   id: string
   name: string

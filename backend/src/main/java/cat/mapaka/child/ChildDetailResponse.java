@@ -17,5 +17,6 @@ public record ChildDetailResponse(
         Integer screenBaseMinutes,
         boolean active,
         boolean deletable,
-        boolean canLogExpenses) {
+        boolean canLogExpenses,
+        boolean biometricAllowed) {
 }

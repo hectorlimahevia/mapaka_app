@@ -6,6 +6,8 @@ import { useAuthStore } from '@/stores/auth'
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseCard from '@/components/base/BaseCard.vue'
 import BaseSwitch from '@/components/base/BaseSwitch.vue'
+import BiometricSetting from '@/components/base/BiometricSetting.vue'
+import { forgetBiometric } from '@/services/biometric'
 import { apiErrorMessage } from '@/utils/apiError'
 import { i18n } from '@/i18n'
 import type { AllowanceRuleResponse, FamilySettings } from '@/types/parent'
@@ -40,6 +42,7 @@ const savingParent = ref(false)
 const addParentError = ref<string | null>(null)
 const newParent = reactive({ displayName: '', pin: '', pinConfirm: '' })
 
+const biometricVersion = ref(0)
 const resettingUserId = ref<string | null>(null)
 const resetPin = ref('')
 const resetPinConfirm = ref('')
@@ -168,6 +171,9 @@ async function submitResetPin(userId: string) {
   savingReset.value = true
   try {
     await api.patch(`/api/users/${userId}/pin`, { newPin: resetPin.value })
+    // Si aquest dispositiu en tenia el PIN antic guardat, ja no serveix.
+    await forgetBiometric(userId)
+    biometricVersion.value++
     resettingUserId.value = null
   } catch (err) {
     resetError.value = apiErrorMessage(err)
@@ -203,6 +209,8 @@ onMounted(load)
       <span>{{ t('config.allowSavingsTransfer') }}</span>
       <BaseSwitch :model-value="settings.allowSavingsTransfer" @update:model-value="toggle('allowSavingsTransfer')" />
     </div>
+
+    <BiometricSetting :key="biometricVersion" />
 
     <RouterLink :to="{ name: 'parent-nfc-tags' }" class="config__nfc-link text-link-underline">
       {{ t('config.nfcLink') }}

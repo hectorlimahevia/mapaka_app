@@ -369,6 +369,23 @@
     "missingExpenseFields": "Cal un import superior a 0 i un motiu.",
     "canLogExpensesLabel": "Pot registrar les seves pròpies despeses"
   },
+  "biometric": {
+    "settingLabel": "Entrar amb empremta",
+    "settingHelp": "Només en aquest dispositiu. Qualsevol empremta registrada aquí podrà entrar al teu compte.",
+    "confirmPinLabel": "Confirma el teu PIN actual",
+    "turnOn": "Activar",
+    "turnOff": "Desactivar",
+    "promptTitle": "Posa el dit al sensor",
+    "setupFailed": "No s'ha activat l'empremta.",
+    "childPermissionLabel": "Permetre empremta al seu dispositiu",
+    "childPermissionHelp": "Només si té un dispositiu propi: en una tauleta compartida, qualsevol empremta registrada obriria el seu compte.",
+    "loginAs": "Entrar com a {name} amb empremta",
+    "usePin": "Fer servir el PIN",
+    "useFingerprint": "Entrar amb empremta",
+    "readFailed": "No s'ha pogut llegir l'empremta. Torna-ho a provar o fes servir el PIN.",
+    "pinChanged": "El PIN ha canviat. Entra amb el PIN nou i torna a activar l'empremta.",
+    "setupLost": "L'empremta ja no és vàlida en aquest dispositiu. Entra amb el PIN i torna a activar-la."
+  },
   "config": {
     "title": "Configuració",
     "subtitle": "Regles generals de paga, estalvi i pantalla",
@@ -464,6 +481,7 @@
     "INVALID_CURRENT_PIN": "El PIN actual no és correcte.",
     "ACCOUNT_LOCKED": "Massa intents. Torna-ho a provar d'aquí a {n} minut. | Massa intents. Torna-ho a provar d'aquí a {n} minuts.",
     "WEAK_PIN": "Aquest PIN és massa fàcil. Evita repetir el mateix dígit i les seqüències com 1234.",
+    "BIOMETRIC_NOT_ALLOWED": "Un adult ha de permetre l'empremta per a aquest perfil.",
     "GOAL_INVITATION_NOT_FOUND": "No s'ha trobat aquesta invitació.",
     "GOAL_INVITATION_ALREADY_RESOLVED": "Aquesta invitació ja s'ha resolt.",
     "CHILD_EXPENSES_DISABLED": "Aquest fill no pot registrar els seus propis gastos.",

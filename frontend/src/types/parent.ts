@@ -83,6 +83,7 @@ export interface ChildDetailResponse {
   active: boolean
   deletable: boolean
   canLogExpenses: boolean
+  biometricAllowed: boolean
 }
 
 export interface ScreenTagResponse {

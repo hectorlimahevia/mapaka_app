@@ -4,6 +4,7 @@ import cat.mapaka.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,6 +34,21 @@ public class UserController {
     @PreAuthorize("isAuthenticated()")
     public void changeOwnPin(@Valid @RequestBody ChangeOwnPinRequest request, @AuthenticationPrincipal AuthenticatedUser user) {
         userManagementService.changeOwnPin(user.userId(), request.oldPin(), request.newPin());
+    }
+
+    @GetMapping("/api/users/me/biometric")
+    @PreAuthorize("isAuthenticated()")
+    public BiometricStatusResponse biometricStatus(@AuthenticationPrincipal AuthenticatedUser user) {
+        return userManagementService.biometricStatus(user.userId());
+    }
+
+    /** Només desa la preferència: l'empremta la valida el dispositiu, que després entra amb
+     * el login normal de PIN. */
+    @PatchMapping("/api/users/me/biometric")
+    @PreAuthorize("isAuthenticated()")
+    public void updateBiometric(
+            @Valid @RequestBody UpdateBiometricRequest request, @AuthenticationPrincipal AuthenticatedUser user) {
+        userManagementService.updateBiometric(user.userId(), request.enabled(), request.pin());
     }
 
     /** Qualsevol usuari autenticat (PARENT o CHILD) pot canviar el seu propi idioma —

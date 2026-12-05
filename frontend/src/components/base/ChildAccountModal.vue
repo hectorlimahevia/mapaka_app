@@ -6,6 +6,8 @@ import { useAuthStore } from '@/stores/auth'
 import { apiErrorMessage } from '@/utils/apiError'
 import BaseButton from '@/components/base/BaseButton.vue'
 import ChildAvatar from '@/components/base/ChildAvatar.vue'
+import BiometricSetting from '@/components/base/BiometricSetting.vue'
+import { forgetBiometric } from '@/services/biometric'
 import { AVATAR_ICON_CATEGORIES, AVATAR_ICONS_BY_CATEGORY, type AvatarIconCategory } from '@/utils/avatarIcons'
 import { CHILD_COLORS } from '@/utils/childColors'
 
@@ -61,6 +63,7 @@ async function savePin() {
   savingPin.value = true
   try {
     await api.patch('/api/users/me/pin', { oldPin: oldPin.value, newPin: newPin.value })
+    if (auth.userId) await forgetBiometric(auth.userId)
     pinSuccess.value = true
     oldPin.value = ''
     newPin.value = ''
@@ -148,6 +151,7 @@ async function savePin() {
       </template>
 
       <template v-else>
+        <BiometricSetting :key="String(pinSuccess)" class="account-modal__biometric" />
         <p v-if="pinSuccess" class="account-modal__success">{{ t('avatar.pinUpdated') }}</p>
         <template v-else>
           <p class="account-modal__subtitle">{{ t('avatar.pinModifyTitle') }}</p>
@@ -197,7 +201,13 @@ async function savePin() {
   padding: 1.75rem 1.5rem;
   width: 100%;
   max-width: 360px;
+  max-height: 100%;
+  overflow-y: auto;
   text-align: center;
+}
+
+.account-modal__biometric {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .account-modal__preview {

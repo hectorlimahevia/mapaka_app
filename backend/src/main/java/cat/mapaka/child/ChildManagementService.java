@@ -146,7 +146,8 @@ public class ChildManagementService {
                 screenRule != null ? screenRule.getBaseMinutes() : null,
                 child.isActive(),
                 !hasAnyHistory(child.getId()),
-                child.isCanLogExpenses());
+                child.isCanLogExpenses(),
+                child.isBiometricAllowed());
     }
 
     /** Un fill és "deletable" (eliminable de debò, no només desactivable) quan mai ha
@@ -183,6 +184,19 @@ public class ChildManagementService {
     public void setCanLogExpenses(ChildProfile child, boolean canLogExpenses) {
         child.setCanLogExpenses(canLogExpenses);
         childProfileRepository.save(child);
+    }
+
+    /** Retirar el permís també apaga la preferència del fill, perquè el seu dispositiu
+     * esborri el PIN que hi tingui guardat el pròxim cop que entri. */
+    @Transactional
+    public void setBiometricAllowed(ChildProfile child, boolean allowed) {
+        child.setBiometricAllowed(allowed);
+        childProfileRepository.save(child);
+        if (!allowed) {
+            User user = child.getUser();
+            user.setBiometricEnabled(false);
+            userRepository.save(user);
+        }
     }
 
     /** Esborrat real — només permès si el fill mai ha tingut cap activitat (vegeu

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
@@ -9,7 +9,15 @@ import BaseCard from '@/components/base/BaseCard.vue'
 import MapakaLogo from '@/components/base/MapakaLogo.vue'
 import LanguageSwitcher from '@/components/base/LanguageSwitcher.vue'
 import { apiErrorMessage } from '@/utils/apiError'
-import type { FamilySummary, LoginProfile, UserRole } from '@/types/auth'
+import {
+  biometricAccounts,
+  biometricErrorKind,
+  forgetBiometric,
+  isBiometricSupported,
+  readBiometricPin,
+  type BiometricAccount,
+} from '@/services/biometric'
+import type { BiometricStatus, FamilySummary, LoginProfile, UserRole } from '@/types/auth'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -20,7 +28,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 
 // --- Família → perfil → PIN, igual per a tots dos rols (Prompt 6) ---
-const step = ref<'family' | 'profile' | 'pin'>('family')
+const step = ref<'biometric' | 'family' | 'profile' | 'pin'>('family')
 const familyQuery = ref('')
 const familyResults = ref<FamilySummary[]>([])
 const selectedFamily = ref<FamilySummary | null>(null)
@@ -102,6 +110,77 @@ async function submitPin() {
   }
 }
 
+// --- Empremta (només app Android); el PIN sempre queda com a alternativa ---
+const fingerprintAccounts = ref<BiometricAccount[]>([])
+
+onMounted(async () => {
+  if (!(await isBiometricSupported())) return
+  fingerprintAccounts.value = biometricAccounts()
+  const [first, ...others] = fingerprintAccounts.value
+  if (!first || step.value !== 'family' || familyQuery.value) return
+  step.value = 'biometric'
+  // Amb un sol compte el diàleg surt sol; amb diversos, primer cal triar qui entra.
+  if (!others.length) await loginWithFingerprint(first)
+})
+
+function usePinInstead() {
+  switchMode(mode.value)
+}
+
+function showFingerprint() {
+  error.value = null
+  step.value = 'biometric'
+}
+
+async function forgetFingerprint(userId: string, message: string) {
+  await forgetBiometric(userId)
+  fingerprintAccounts.value = biometricAccounts()
+  switchMode(mode.value)
+  error.value = message
+}
+
+async function loginWithFingerprint(account: BiometricAccount) {
+  if (loading.value) return
+  error.value = null
+  loading.value = true
+  try {
+    let storedPin: string
+    try {
+      storedPin = await readBiometricPin(account.userId, {
+        title: t('biometric.loginAs', { name: account.displayName }),
+        cancel: t('biometric.usePin'),
+      })
+    } catch (err) {
+      const kind = biometricErrorKind(err)
+      if (kind === 'cancelled') usePinInstead()
+      else if (kind === 'stale') await forgetFingerprint(account.userId, t('biometric.setupLost'))
+      else error.value = t('biometric.readFailed')
+      return
+    }
+
+    try {
+      await auth.login({ familyId: account.familyId, username: account.username, password: storedPin })
+    } catch (err) {
+      // PIN canviat: s'esborra de seguida, perquè reintentar-lo acabaria bloquejant el compte.
+      const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code
+      if (code === 'INVALID_CREDENTIALS') await forgetFingerprint(account.userId, t('biometric.pinChanged'))
+      else error.value = apiErrorMessage(err)
+      return
+    }
+
+    // Si mentrestant s'ha desactivat o un adult ha retirat el permís, aquí s'oblida.
+    try {
+      const { data } = await api.get<BiometricStatus>('/api/users/me/biometric')
+      if (!data.allowed || !data.enabled) await forgetBiometric(account.userId)
+    } catch {
+      // Es tornarà a comprovar el pròxim cop.
+    }
+    await goHome()
+  } finally {
+    loading.value = false
+  }
+}
+
 async function goHome() {
   await router.push(auth.role === 'PARENT' ? { name: 'parent-resum' } : { name: 'child-inici' })
 }
@@ -130,7 +209,33 @@ const visibleProfiles = () => profilesForMode(profiles.value, mode.value)
 
     <BaseCard class="login__card">
       <div class="login__form">
-        <template v-if="step === 'family'">
+        <template v-if="step === 'biometric'">
+          <BaseButton
+            v-for="account in fingerprintAccounts"
+            :key="account.userId"
+            type="button"
+            variant="accent"
+            :disabled="loading"
+            @click="loginWithFingerprint(account)"
+          >
+            {{ t('biometric.loginAs', { name: account.displayName }) }}
+          </BaseButton>
+          <p v-if="error" class="login__error" role="alert">{{ error }}</p>
+          <button type="button" class="login__forgot login__link text-link-underline" @click="usePinInstead">
+            {{ t('biometric.usePin') }}
+          </button>
+        </template>
+
+        <template v-else-if="step === 'family'">
+          <p v-if="error" class="login__error" role="alert">{{ error }}</p>
+          <button
+            v-if="fingerprintAccounts.length"
+            type="button"
+            class="login__forgot login__link text-link-underline"
+            @click="showFingerprint"
+          >
+            {{ t('biometric.useFingerprint') }}
+          </button>
           <label>
             {{ t('login.familyNameLabel') }}
             <input v-model="familyQuery" type="text" :placeholder="t('login.familyNamePlaceholder')" autocomplete="off" />
@@ -393,6 +498,13 @@ const visibleProfiles = () => profilesForMode(profiles.value, mode.value)
   font-weight: 700;
   color: var(--muted);
   text-decoration: none;
+}
+
+.login__link {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
 }
 
 .login__register {

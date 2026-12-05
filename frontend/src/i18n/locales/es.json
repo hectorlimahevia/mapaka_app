@@ -369,6 +369,23 @@
     "missingExpenseFields": "Hace falta un importe superior a 0 y un motivo.",
     "canLogExpensesLabel": "Puede registrar sus propios gastos"
   },
+  "biometric": {
+    "settingLabel": "Entrar con huella",
+    "settingHelp": "Solo en este dispositivo. Cualquier huella registrada aquí podrá entrar en tu cuenta.",
+    "confirmPinLabel": "Confirma tu PIN actual",
+    "turnOn": "Activar",
+    "turnOff": "Desactivar",
+    "promptTitle": "Pon el dedo en el sensor",
+    "setupFailed": "No se ha activado la huella.",
+    "childPermissionLabel": "Permitir huella en su dispositivo",
+    "childPermissionHelp": "Solo si tiene un dispositivo propio: en una tableta compartida, cualquier huella registrada abriría su cuenta.",
+    "loginAs": "Entrar como {name} con huella",
+    "usePin": "Usar PIN en su lugar",
+    "useFingerprint": "Entrar con huella",
+    "readFailed": "No se ha podido leer la huella. Vuelve a intentarlo o usa el PIN.",
+    "pinChanged": "El PIN ha cambiado. Entra con el PIN nuevo y vuelve a activar la huella.",
+    "setupLost": "La huella ya no es válida en este dispositivo. Entra con el PIN y vuelve a activarla."
+  },
   "config": {
     "title": "Configuración",
     "subtitle": "Reglas generales de paga, ahorro y pantalla",
@@ -464,6 +481,7 @@
     "INVALID_CURRENT_PIN": "El PIN actual no es correcto.",
     "ACCOUNT_LOCKED": "Demasiados intentos. Vuelve a intentarlo en {n} minuto. | Demasiados intentos. Vuelve a intentarlo en {n} minutos.",
     "WEAK_PIN": "Este PIN es demasiado fácil. Evita repetir el mismo dígito y las secuencias como 1234.",
+    "BIOMETRIC_NOT_ALLOWED": "Un adulto tiene que permitir la huella para este perfil.",
     "GOAL_INVITATION_NOT_FOUND": "No se ha encontrado esta invitación.",
     "GOAL_INVITATION_ALREADY_RESOLVED": "Esta invitación ya se ha resuelto.",
     "CHILD_EXPENSES_DISABLED": "Este hijo no puede registrar sus propios gastos.",

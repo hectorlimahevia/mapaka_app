@@ -92,6 +92,15 @@ public class ChildManagementController {
         childManagementService.setCanLogExpenses(child, request.canLogExpenses());
     }
 
+    @PatchMapping("/api/children/{childId}/biometric-allowed")
+    public void updateBiometricAllowed(
+            @PathVariable UUID childId,
+            @RequestBody UpdateBiometricAllowedRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        ChildProfile child = requireChildInFamily(childId, user);
+        childManagementService.setBiometricAllowed(child, request.biometricAllowed());
+    }
+
     @PostMapping("/api/children/{childId}/deactivate")
     public void deactivate(@PathVariable UUID childId, @AuthenticationPrincipal AuthenticatedUser user) {
         ChildProfile child = requireChildInFamily(childId, user);

@@ -1,6 +1,8 @@
 package cat.mapaka.user;
 
 import cat.mapaka.auth.PinVerifier;
+import cat.mapaka.child.ChildProfile;
+import cat.mapaka.child.ChildProfileRepository;
 import cat.mapaka.common.DomainException;
 import cat.mapaka.security.AuthenticatedUser;
 import org.springframework.http.HttpStatus;
@@ -18,10 +20,17 @@ public class UserManagementService {
 
     private final PinVerifier pinVerifier;
 
-    public UserManagementService(UserRepository userRepository, PasswordEncoder passwordEncoder, PinVerifier pinVerifier) {
+    private final ChildProfileRepository childProfileRepository;
+
+    public UserManagementService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            PinVerifier pinVerifier,
+            ChildProfileRepository childProfileRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.pinVerifier = pinVerifier;
+        this.childProfileRepository = childProfileRepository;
     }
 
     /** Un PARENT pot resetejar el PIN de qualsevol membre (CHILD o un altre PARENT) de la
@@ -53,6 +62,44 @@ public class UserManagementService {
         PinPolicy.requireStrong(newPin);
         user.setPasswordHash(passwordEncoder.encode(newPin));
         userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public BiometricStatusResponse biometricStatus(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new DomainException("USER_NOT_FOUND", HttpStatus.NOT_FOUND, "Usuari no trobat"));
+        ChildProfile child = user.getRole() == UserRole.CHILD
+                ? childProfileRepository.findByUserId(userId).orElse(null)
+                : null;
+        return new BiometricStatusResponse(
+                isBiometricAllowed(user),
+                user.isBiometricEnabled(),
+                user.getUsername(),
+                child != null ? child.getDisplayName() : user.getDisplayName());
+    }
+
+    /** Activar o desactivar la biometria demana el PIN actual (amb el mateix bloqueig que el
+     * login). Un CHILD només la pot activar si un PARENT ho ha permès. */
+    @Transactional(noRollbackFor = DomainException.class)
+    public void updateBiometric(UUID userId, boolean enabled, String pin) {
+        User user = userRepository.findByIdForPinCheck(userId)
+                .orElseThrow(() -> new DomainException("USER_NOT_FOUND", HttpStatus.NOT_FOUND, "Usuari no trobat"));
+        if (enabled && !isBiometricAllowed(user)) {
+            throw new DomainException("BIOMETRIC_NOT_ALLOWED", HttpStatus.FORBIDDEN,
+                    "Un adult ha de permetre l'empremta per a aquest perfil");
+        }
+        if (!pinVerifier.verify(user, pin)) {
+            throw new DomainException("INVALID_CURRENT_PIN", HttpStatus.BAD_REQUEST, "El PIN actual no és correcte");
+        }
+        user.setBiometricEnabled(enabled);
+        userRepository.save(user);
+    }
+
+    private boolean isBiometricAllowed(User user) {
+        return user.getRole() == UserRole.PARENT
+                || childProfileRepository.findByUserId(user.getId())
+                        .map(ChildProfile::isBiometricAllowed)
+                        .orElse(false);
     }
 
     /** Cada usuari (PARENT o CHILD) només pot canviar el seu propi idioma (Prompt 5, i18n). */

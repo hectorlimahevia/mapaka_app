@@ -214,6 +214,17 @@ async function toggleCanLogExpenses(child: ChildDetailResponse) {
   }
 }
 
+async function toggleBiometricAllowed(child: ChildDetailResponse) {
+  const next = !child.biometricAllowed
+  child.biometricAllowed = next
+  try {
+    await api.patch(`/api/children/${child.childId}/biometric-allowed`, { biometricAllowed: next })
+  } catch (err) {
+    child.biometricAllowed = !next
+    statusError.value = apiErrorMessage(err)
+  }
+}
+
 const COLORS = CHILD_COLORS
 const addingChild = ref(false)
 const savingChild = ref(false)
@@ -501,6 +512,18 @@ onMounted(load)
           <BaseSwitch :model-value="child.canLogExpenses" @update:model-value="toggleCanLogExpenses(child)" />
         </div>
 
+        <div v-if="child.active" class="child-card__switch-row">
+          <span>
+            {{ t('biometric.childPermissionLabel') }}
+            <small class="child-card__switch-help">{{ t('biometric.childPermissionHelp') }}</small>
+          </span>
+          <BaseSwitch
+            :model-value="child.biometricAllowed"
+            :aria-label="t('biometric.childPermissionLabel')"
+            @update:model-value="toggleBiometricAllowed(child)"
+          />
+        </div>
+
         <div v-if="confirmingDeleteId === child.childId" class="child-card__delete-confirm">
           <p>{{ t('fills.deleteConfirm', { name: child.displayName }) }}</p>
           <div class="child-card__form-actions">
@@ -637,6 +660,18 @@ onMounted(load)
 </template>
 
 <style scoped>
+.child-card__switch-row + .child-card__switch-row {
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.child-card__switch-help {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .fills {
   max-width: 640px;
   margin: 0 auto;

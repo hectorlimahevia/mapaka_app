@@ -369,6 +369,23 @@
     "missingExpenseFields": "An amount greater than 0 and a reason are required.",
     "canLogExpensesLabel": "Can log their own expenses"
   },
+  "biometric": {
+    "settingLabel": "Sign in with fingerprint",
+    "settingHelp": "This device only. Any fingerprint enrolled here will be able to open your account.",
+    "confirmPinLabel": "Confirm your current PIN",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "promptTitle": "Touch the fingerprint sensor",
+    "setupFailed": "Fingerprint sign-in was not turned on.",
+    "childPermissionLabel": "Allow fingerprint on their device",
+    "childPermissionHelp": "Only if they have their own device: on a shared tablet, any enrolled fingerprint would open their account.",
+    "loginAs": "Sign in as {name} with fingerprint",
+    "usePin": "Use PIN instead",
+    "useFingerprint": "Sign in with fingerprint",
+    "readFailed": "Couldn't read your fingerprint. Try again or use your PIN.",
+    "pinChanged": "The PIN has changed. Sign in with the new PIN and turn fingerprint on again.",
+    "setupLost": "Fingerprint sign-in no longer works on this device. Use your PIN and turn it on again."
+  },
   "config": {
     "title": "Settings",
     "subtitle": "General rules for allowance, savings and screen time",
@@ -464,6 +481,7 @@
     "INVALID_CURRENT_PIN": "The current PIN isn't correct.",
     "ACCOUNT_LOCKED": "Too many attempts. Try again in {n} minute. | Too many attempts. Try again in {n} minutes.",
     "WEAK_PIN": "This PIN is too easy. Avoid repeating one digit and sequences like 1234.",
+    "BIOMETRIC_NOT_ALLOWED": "An adult needs to allow fingerprint login for this profile.",
     "GOAL_INVITATION_NOT_FOUND": "This invitation couldn't be found.",
     "GOAL_INVITATION_ALREADY_RESOLVED": "This invitation has already been resolved.",
     "CHILD_EXPENSES_DISABLED": "This child can't log their own expenses.",
