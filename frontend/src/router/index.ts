@@ -44,6 +44,13 @@ const router = createRouter({
         { path: '', redirect: { name: 'child-inici' } },
         { path: 'inici', name: 'child-inici', component: () => import('@/views/child/ChildIniciView.vue') },
         { path: 'tasques', name: 'child-tasques', component: () => import('@/views/child/ChildTasquesView.vue') },
+        {
+          path: 'bescanviar',
+          name: 'child-canje',
+          component: () => import('@/views/child/ChildCanjeView.vue'),
+          // S'hi entra des del saldo de punts de Tasques, no té pestanya pròpia.
+          meta: { navItem: 'child-tasques' },
+        },
         { path: 'objectius', name: 'child-objectius', component: () => import('@/views/child/ChildObjectiusView.vue') },
         { path: 'pantalla', name: 'child-pantalla', component: () => import('@/views/child/ChildPantallaView.vue') },
       ],
@@ -56,6 +63,7 @@ const router = createRouter({
         { path: '', redirect: { name: 'parent-resum' } },
         { path: 'resum', name: 'parent-resum', component: () => import('@/views/parent/ParentResumView.vue') },
         { path: 'tasques', name: 'parent-tasques', component: () => import('@/views/parent/ParentTasquesView.vue') },
+        { path: 'bescanvis', name: 'parent-canjes', component: () => import('@/views/parent/ParentCanjesView.vue') },
         { path: 'aprovacions', name: 'parent-aprovacions', component: () => import('@/views/parent/ParentAprovacionsView.vue') },
         { path: 'fills', name: 'parent-fills', component: () => import('@/views/parent/ParentFillsView.vue') },
         { path: 'configuracio', name: 'parent-configuracio', component: () => import('@/views/parent/ParentConfiguracioView.vue') },

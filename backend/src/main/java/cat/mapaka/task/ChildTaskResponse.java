@@ -1,6 +1,5 @@
 package cat.mapaka.task;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,11 +8,16 @@ public record ChildTaskResponse(
         String name,
         String description,
         String icon,
-        TaskType taskType,
-        BigDecimal rewardMoney,
-        int rewardScreenMinutes,
+        int points,
         ChildTaskStatus status,
-        /** Noms dels fills que participen en la reclamació activa (Prompt 15, tasques Extra
-         * col·laboratives) — buit si encara està AVAILABLE. */
+        /** La tasca té més d'un fill assignat: en completar-la es pregunta amb qui s'ha fet. */
+        boolean collaborative,
+        /** Els altres fills assignats a la tasca — els únics possibles col·laboradors. */
+        List<CoAssignee> coAssignees,
+        /** Noms dels fills que participen en la reclamació activa d'una tasca col·laborativa —
+         * buit si encara està AVAILABLE. */
         List<String> participantNames) {
+
+    public record CoAssignee(UUID childId, String displayName) {
+    }
 }

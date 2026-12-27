@@ -13,6 +13,7 @@ export type MoneySourceType =
   | 'GOAL_CONTRIBUTION'
   | 'DONATION'
   | 'TASK_PENALTY'
+  | 'REDEMPTION'
 
 export interface WalletResponse {
   spendingBalance: number
@@ -81,7 +82,6 @@ export interface ScreenTimeStatusResponse {
   availableMinutes: number
 }
 
-export type TaskType = 'RESPONSIBILITY' | 'EXTRA'
 export type ChildTaskStatus = 'AVAILABLE' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CLAIMED_BY_OTHERS'
 
 export interface ChildTaskResponse {
@@ -89,9 +89,43 @@ export interface ChildTaskResponse {
   name: string
   description: string | null
   icon: string | null
-  taskType: TaskType
-  rewardMoney: number
-  rewardScreenMinutes: number
+  points: number
   status: ChildTaskStatus
+  collaborative: boolean
+  coAssignees: { childId: string; displayName: string }[]
   participantNames: string[]
+}
+
+export interface PointsStatusResponse {
+  balance: number
+}
+
+export type RedemptionItemType = 'MONEY' | 'SCREEN_TIME' | 'ACTIVITY'
+
+export interface RedemptionCatalogItem {
+  id: string
+  name: string
+  icon: string | null
+  itemType: RedemptionItemType
+  pointsCost: number
+  moneyAmount: number | null
+  screenMinutes: number | null
+}
+
+export interface RedemptionResponse {
+  id: string
+  totalPoints: number
+  balance: number
+  createdAt: string
+  items: {
+    id: string
+    name: string
+    icon: string | null
+    itemType: RedemptionItemType
+    pointsCost: number
+    moneyAmount: number | null
+    screenMinutes: number | null
+    status: 'PENDING' | 'DONE'
+    resolvedAt: string | null
+  }[]
 }

@@ -7,6 +7,7 @@ import cat.mapaka.money.GoalNames;
 import cat.mapaka.money.MoneyTransaction;
 import cat.mapaka.money.MoneyTransactionRepository;
 import cat.mapaka.money.WalletType;
+import cat.mapaka.points.PointsTransactionRepository;
 import cat.mapaka.savings.SavingsGoal;
 import cat.mapaka.savings.SavingsGoalRepository;
 import cat.mapaka.savings.SavingsGoalStatus;
@@ -43,6 +44,7 @@ public class FamilySummaryController {
     private final TaskCompletionRepository taskCompletionRepository;
     private final SavingsGoalRepository savingsGoalRepository;
     private final ScreenTimeTransactionRepository screenTimeTransactionRepository;
+    private final PointsTransactionRepository pointsTransactionRepository;
 
     public FamilySummaryController(
             FamilyAccessService familyAccessService,
@@ -50,13 +52,15 @@ public class FamilySummaryController {
             MoneyTransactionRepository moneyTransactionRepository,
             TaskCompletionRepository taskCompletionRepository,
             SavingsGoalRepository savingsGoalRepository,
-            ScreenTimeTransactionRepository screenTimeTransactionRepository) {
+            ScreenTimeTransactionRepository screenTimeTransactionRepository,
+            PointsTransactionRepository pointsTransactionRepository) {
         this.familyAccessService = familyAccessService;
         this.childProfileRepository = childProfileRepository;
         this.moneyTransactionRepository = moneyTransactionRepository;
         this.taskCompletionRepository = taskCompletionRepository;
         this.savingsGoalRepository = savingsGoalRepository;
         this.screenTimeTransactionRepository = screenTimeTransactionRepository;
+        this.pointsTransactionRepository = pointsTransactionRepository;
     }
 
     @GetMapping("/api/families/{id}/summary")
@@ -121,6 +125,7 @@ public class FamilySummaryController {
 
         return new ChildFamilySummary(
                 child.getId(), child.getDisplayName(), child.getAvatar(), child.getColorTheme(), child.getAvatarIcon(),
-                spending, savings, total, pending, goals, screenMinutes);
+                spending, savings, total, pending, goals, screenMinutes,
+                pointsTransactionRepository.balanceFor(child.getId()));
     }
 }

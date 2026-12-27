@@ -86,6 +86,7 @@ onMounted(load)
             <div class="detail__row"><span>{{ t('resum.baseAllowance') }}</span><AmountDisplay :value="s.baseAllowance" unit="€" /></div>
             <p v-if="s.allowancePending" class="detail__note">{{ t('resum.monthAllowancePending') }}</p>
             <div v-if="s.extraEarnings !== 0" class="detail__row"><span>{{ t('resum.extraEarnings') }}</span><AmountDisplay :value="s.extraEarnings" unit="€" /></div>
+            <div v-if="s.redemptions !== 0" class="detail__row"><span>{{ t('resum.redemptions') }}</span><AmountDisplay :value="s.redemptions" unit="€" /></div>
             <div v-if="s.bonuses !== 0" class="detail__row"><span>{{ t('resum.bonuses') }}</span><AmountDisplay :value="s.bonuses" unit="€" /></div>
             <div v-if="s.penalties !== 0" class="detail__row"><span>{{ t('resum.penalties') }}</span><span>-<AmountDisplay :value="s.penalties" unit="€" /></span></div>
           </div>

@@ -8,6 +8,7 @@ import cat.mapaka.allowance.MonthlyAllowanceRepository;
 import cat.mapaka.common.DomainException;
 import cat.mapaka.family.Family;
 import cat.mapaka.money.MoneyTransactionRepository;
+import cat.mapaka.points.PointsTransactionRepository;
 import cat.mapaka.savings.SavingsGoalRepository;
 import cat.mapaka.screentime.ScreenSessionParticipantRepository;
 import cat.mapaka.screentime.ScreenTimeRule;
@@ -54,6 +55,7 @@ public class ChildManagementService {
     private final SavingsGoalRepository savingsGoalRepository;
     private final MonthlySettlementRepository monthlySettlementRepository;
     private final ScreenSessionParticipantRepository screenSessionParticipantRepository;
+    private final PointsTransactionRepository pointsTransactionRepository;
 
     public ChildManagementService(
             ChildProfileRepository childProfileRepository,
@@ -70,7 +72,8 @@ public class ChildManagementService {
             ScreenTimeTransactionRepository screenTimeTransactionRepository,
             SavingsGoalRepository savingsGoalRepository,
             MonthlySettlementRepository monthlySettlementRepository,
-            ScreenSessionParticipantRepository screenSessionParticipantRepository) {
+            ScreenSessionParticipantRepository screenSessionParticipantRepository,
+            PointsTransactionRepository pointsTransactionRepository) {
         this.childProfileRepository = childProfileRepository;
         this.allowanceRuleRepository = allowanceRuleRepository;
         this.allowanceRuleService = allowanceRuleService;
@@ -86,6 +89,7 @@ public class ChildManagementService {
         this.savingsGoalRepository = savingsGoalRepository;
         this.monthlySettlementRepository = monthlySettlementRepository;
         this.screenSessionParticipantRepository = screenSessionParticipantRepository;
+        this.pointsTransactionRepository = pointsTransactionRepository;
     }
 
     /** Alta d'un fill (Prompt 6) — crea l'usuari CHILD (username derivat del nom, PIN hashejat
@@ -151,8 +155,8 @@ public class ChildManagementService {
     }
 
     /** Un fill és "deletable" (eliminable de debò, no només desactivable) quan mai ha
-     * arribat a tenir cap activitat real — cap paga generada, cap moviment de diners o
-     * de pantalla, cap tasca completada, cap objectiu, cap tancament mensual, cap sessió
+     * arribat a tenir cap activitat real — cap paga generada, cap moviment de diners, de
+     * pantalla o de punts, cap tasca completada, cap objectiu, cap tancament mensual, cap sessió
      * NFC. És el mateix principi de ledger de tot el projecte aplicat a l'inrevés: si mai
      * s'ha escrit res al llibre major d'aquest fill, esborrar-lo no perd res; si n'hi ha,
      * només es pot desactivar (Configuració → Fills), mai esborrar. */
@@ -163,7 +167,8 @@ public class ChildManagementService {
                 || screenTimeTransactionRepository.existsByChildId(childId)
                 || savingsGoalRepository.existsByChildId(childId)
                 || monthlySettlementRepository.existsByChildId(childId)
-                || screenSessionParticipantRepository.existsByChildId(childId);
+                || screenSessionParticipantRepository.existsByChildId(childId)
+                || pointsTransactionRepository.existsByChildId(childId);
     }
 
     /** Treu el fill de l'ús actiu (assignació de tasques, generació de paga, sessions

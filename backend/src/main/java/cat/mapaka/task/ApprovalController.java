@@ -36,7 +36,7 @@ public class ApprovalController {
         approvalService.reject(completion, user.userId());
     }
 
-    /** Aprova/rebutja d'un sol cop totes les finalitzacions d'una tasca Extra col·laborativa
+    /** Aprova/rebutja d'un sol cop totes les finalitzacions d'una tasca col·laborativa
      * (Prompt 15) — el frontend mostra un grup com una sola fila a Aprovacions. */
     @PostMapping("/api/task-completions/group/{completionGroupId}/approve")
     public void approveGroup(@PathVariable UUID completionGroupId, @AuthenticationPrincipal AuthenticatedUser user) {

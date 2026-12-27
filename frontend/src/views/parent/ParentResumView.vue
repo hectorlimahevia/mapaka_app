@@ -465,6 +465,10 @@ onMounted(load)
                 {{ formatMinutes(child.screenMinutes, t('common.hoursAbbr'), t('common.minutesAbbr')) }}
               </span>
             </div>
+            <div class="kid-card__secondary-item">
+              <span class="kid-card__secondary-label">{{ t('resum.statPoints') }}</span>
+              <span class="kid-card__secondary-value" :class="{ 'kid-card__secondary-value--negative': child.points < 0 }">{{ child.points }}</span>
+            </div>
           </div>
 
           <div v-if="child.goals.length > 0" class="kid-card__toggle-row">

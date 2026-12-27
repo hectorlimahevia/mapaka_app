@@ -1,12 +1,9 @@
 package cat.mapaka.task;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
-/** Una tasca de Responsabilitat, per a un fill concret, la finestra de recurrència de la
- * qual ja ha vençut sense cap finalització aprovada (Prompt 15) — llest perquè el PARENT
- * decideixi aplicar-hi la penalització manualment. */
+/** Una tasca amb penalització, per a un fill concret, sense cap finalització aprovada dins la
+ * finestra de recurrència vigent — llest perquè el PARENT decideixi aplicar-la manualment. */
 public record IncompleteTaskResponse(
-        UUID taskId, String taskName, UUID childId, String childDisplayName,
-        BigDecimal penaltyMoneyAmount, int penaltyScreenMinutes) {
+        UUID taskId, String taskName, UUID childId, String childDisplayName, int penaltyPoints) {
 }

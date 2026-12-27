@@ -31,7 +31,7 @@ import java.util.UUID;
  * no és una foto congelada. El mes en curs arriba fins ara; un mes passat queda tal com va
  * acabar l'últim dia, perquè els moviments del ledger mai es reescriuen.
  *
- * Només compten els ingressos (paga, tasques, bonificacions) i les penalitzacions. Els
+ * Només compten els ingressos (paga, tasques, bescanvis de punts, bonificacions) i les penalitzacions. Els
  * traspassos interns (estalvi, aportacions a objectius), les compres i les donacions no
  * són diners nous del mes i queden fora.
  */
@@ -41,13 +41,13 @@ public class MonthlySummaryService {
     private static final List<MoneySourceType> SOURCES = List.of(
             MoneySourceType.MONTHLY_ALLOWANCE, MoneySourceType.TASK, MoneySourceType.BONUS,
             MoneySourceType.MANUAL_ADJUSTMENT, MoneySourceType.PENALTY, MoneySourceType.TASK_PENALTY,
-            MoneySourceType.GOAL_CONTRIBUTION);
+            MoneySourceType.GOAL_CONTRIBUTION, MoneySourceType.REDEMPTION);
 
     /** Les files d'un mateix ingrés (gastar, estalvi i objectius) es desen a la mateixa
      * transacció, amb la mateixa descripció i a pocs mil·lisegons una de l'altra. */
     private static final Duration SAME_EVENT_WINDOW = Duration.ofSeconds(2);
 
-    private enum Line { ALLOWANCE, TASKS, BONUS }
+    private enum Line { ALLOWANCE, TASKS, REDEMPTIONS, BONUS }
 
     private static final class Month {
         final Map<Line, BigDecimal> income = new EnumMap<>(Line.class);
@@ -144,7 +144,8 @@ public class MonthlySummaryService {
         return t.getTransactionType() == TransactionType.CREDIT
                 && (t.getWalletType() == WalletType.SPENDING || t.getWalletType() == WalletType.SAVINGS)
                 && (s == MoneySourceType.MONTHLY_ALLOWANCE || s == MoneySourceType.TASK
-                    || s == MoneySourceType.BONUS || s == MoneySourceType.MANUAL_ADJUSTMENT);
+                    || s == MoneySourceType.REDEMPTION || s == MoneySourceType.BONUS
+                    || s == MoneySourceType.MANUAL_ADJUSTMENT);
     }
 
     /** Part d'un ingrés que `MoneySplitCalculator` ha destinat a un objectiu. Les aportacions
@@ -167,6 +168,7 @@ public class MonthlySummaryService {
         return switch (source) {
             case MONTHLY_ALLOWANCE -> Line.ALLOWANCE;
             case TASK -> Line.TASKS;
+            case REDEMPTION -> Line.REDEMPTIONS;
             default -> Line.BONUS;
         };
     }
@@ -186,14 +188,15 @@ public class MonthlySummaryService {
     private MonthlySummaryResponse toResponse(ChildProfile child, YearMonth ym, Month m, boolean current) {
         BigDecimal allowance = m.line(Line.ALLOWANCE);
         BigDecimal tasks = m.line(Line.TASKS);
+        BigDecimal redemptions = m.line(Line.REDEMPTIONS);
         BigDecimal bonuses = m.line(Line.BONUS);
-        BigDecimal total = allowance.add(tasks).add(bonuses).subtract(m.penalties);
+        BigDecimal total = allowance.add(tasks).add(redemptions).add(bonuses).subtract(m.penalties);
         boolean pending = current && monthlyAllowanceRepository
                 .findByChildIdAndYearAndMonth(child.getId(), ym.getYear(), ym.getMonthValue())
                 .map(a -> a.getStatus() == AllowanceStatus.DRAFT).orElse(false);
         return new MonthlySummaryResponse(
                 child.getId(), child.getDisplayName(), child.getColorTheme(), child.getAvatarIcon(),
                 ym.getYear(), ym.getMonthValue(), current, pending,
-                total, allowance, tasks, bonuses, m.penalties, m.spending, m.savings, m.goals);
+                total, allowance, tasks, redemptions, bonuses, m.penalties, m.spending, m.savings, m.goals);
     }
 }

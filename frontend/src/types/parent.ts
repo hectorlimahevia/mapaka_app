@@ -1,6 +1,6 @@
-import type { MoneySourceType, SavingsGoalStatus, TaskType, TransactionType, WalletType } from './child'
+import type { MoneySourceType, RedemptionItemType, SavingsGoalStatus, TransactionType, WalletType } from './child'
 
-export type { ExpenseResponse, ExpenseStatus, CreateExpenseRequest } from './child'
+export type { ExpenseResponse, ExpenseStatus, CreateExpenseRequest, RedemptionCatalogItem, RedemptionItemType } from './child'
 
 export interface GoalAllocationSummary {
   goalId: string
@@ -29,6 +29,7 @@ export interface ChildFamilySummary {
   pendingApprovalsCount: number
   goals: GoalAllocationSummary[]
   screenMinutes: number | null
+  points: number
 }
 
 export interface FamilyMoneyTransactionResponse {
@@ -50,8 +51,7 @@ export interface PendingApprovalResponse {
   childId: string
   childName: string
   taskName: string
-  rewardMoney: number
-  rewardScreenMinutes: number
+  rewardPoints: number
   completedAt: string
 }
 
@@ -100,29 +100,23 @@ export interface TaskManagementResponse {
   id: string
   name: string
   description: string | null
-  taskType: TaskType
   icon: string | null
   requiresApproval: boolean
   active: boolean
   recurrenceType: RecurrenceType
-  rewardMoney: number
-  rewardScreenMinutes: number
-  penaltyMoneyAmount: number
-  penaltyScreenMinutes: number
+  points: number
+  penaltyPoints: number
   assignedChildren: { childId: string; displayName: string }[]
 }
 
 export interface TaskRequest {
   name: string
   description: string | null
-  taskType: TaskType
   icon: string | null
   requiresApproval: boolean
   recurrenceType: RecurrenceType
-  rewardMoney: number
-  rewardScreenMinutes: number
-  penaltyMoneyAmount: number
-  penaltyScreenMinutes: number
+  points: number
+  penaltyPoints: number
   childIds: string[]
 }
 
@@ -131,8 +125,7 @@ export interface IncompleteTaskResponse {
   taskName: string
   childId: string
   childDisplayName: string
-  penaltyMoneyAmount: number
-  penaltyScreenMinutes: number
+  penaltyPoints: number
 }
 
 export interface AllowanceRuleResponse {
@@ -184,6 +177,7 @@ export interface MonthlySummary {
   total: number
   baseAllowance: number
   extraEarnings: number
+  redemptions: number
   bonuses: number
   penalties: number
   spending: number
@@ -217,4 +211,22 @@ export interface ScreenTimeAdjustmentRequest {
   type: AdjustmentType
   minutes: number
   reason: string
+}
+
+export interface RedemptionCatalogRequest {
+  name: string
+  icon: string | null
+  itemType: RedemptionItemType
+  pointsCost: number
+  moneyAmount: number | null
+  screenMinutes: number | null
+}
+
+export interface PendingActivity {
+  id: string
+  name: string
+  icon: string | null
+  childId: string
+  childDisplayName: string
+  createdAt: string
 }

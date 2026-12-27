@@ -11,5 +11,6 @@ public enum ScreenSourceType {
     MANUAL_ADJUSTMENT,
     REVERSAL,
     NFC_SESSION,
-    PARENT_SESSION
+    PARENT_SESSION,
+    REDEMPTION
 }

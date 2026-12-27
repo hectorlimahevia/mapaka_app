@@ -76,7 +76,6 @@ class ChildScreensIntegrationTest {
     @Autowired SavingsGoalRepository savingsGoalRepository;
     @Autowired ScreenTimeRuleRepository screenTimeRuleRepository;
     @Autowired TaskRepository taskRepository;
-    @Autowired TaskRewardRepository taskRewardRepository;
     @Autowired TaskAssignmentRepository taskAssignmentRepository;
     @Autowired TaskCompletionRepository taskCompletionRepository;
 
@@ -236,18 +235,16 @@ class ChildScreensIntegrationTest {
         Family family = child.getUser().getFamily();
 
         Task task = taskRepository.save(Task.builder()
-                .family(family).name("Rentar cotxe").taskType(TaskType.RESPONSIBILITY)
+                .family(family).name("Rentar cotxe").points(15)
                 .active(true).requiresApproval(true).repeatable(true)
                 .recurrenceType(RecurrenceType.WEEKLY).createdBy(child.getUser())
-                .penaltyMoneyAmount(BigDecimal.ZERO).penaltyScreenMinutes(0)
                 .build());
-        taskRewardRepository.save(TaskReward.builder()
-                .task(task).moneyAmount(new BigDecimal("3.00"))
-                .screenMinutes(15).active(true).build());
         taskAssignmentRepository.save(TaskAssignment.builder().task(task).child(child).active(true).build());
 
         List<ChildTaskResponse> before = taskController.tasks(child.getId(), asChild(child));
         assertThat(before.get(0).status()).isEqualTo(ChildTaskStatus.AVAILABLE);
+        assertThat(before.get(0).points()).isEqualTo(15);
+        assertThat(before.get(0).collaborative()).isFalse();
 
         authenticateAs(asChild(child));
         taskController.complete(task.getId(), new cat.mapaka.task.CompleteTaskRequest(List.of()), asChild(child));

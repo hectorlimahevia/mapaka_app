@@ -1,22 +1,43 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useChildTasksStore } from '@/stores/childTasks'
 import BaseButton from '@/components/base/BaseButton.vue'
-import ChildScreenHeader from '@/components/base/ChildScreenHeader.vue'
-import AmountDisplay from '@/components/base/AmountDisplay.vue'
-import type { ChildTaskResponse } from '@/types/child'
-import type { ChildSummary } from '@/types/nfc'
+import ChildAvatar from '@/components/base/ChildAvatar.vue'
+import PointsIcon from '@/components/base/PointsIcon.vue'
+import TaskIcon from '@/components/base/TaskIcon.vue'
+import { apiErrorMessage } from '@/utils/apiError'
+import { taskIconColor } from '@/utils/taskIcons'
+import type { ChildTaskResponse, PointsStatusResponse } from '@/types/child'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const childTasks = useChildTasksStore()
 const tasks = ref<ChildTaskResponse[]>([])
-const siblings = ref<ChildSummary[]>([])
+const points = ref<number | null>(null)
 const loading = ref(true)
 const completingId = ref<string | null>(null)
+const error = ref<string | null>(null)
+
+const CONFETTI = [
+  { dx: -34, dy: -26, color: '#6C4DFF', delay: '0ms' },
+  { dx: -10, dy: -42, color: '#FF5D8F', delay: '40ms' },
+  { dx: 18, dy: -38, color: '#FFC93C', delay: '20ms' },
+  { dx: 34, dy: -14, color: '#2ECC71', delay: '60ms' },
+  { dx: 24, dy: 18, color: '#6C4DFF', delay: '30ms' },
+  { dx: -22, dy: 20, color: '#FF5D8F', delay: '50ms' },
+]
+const justCompletedId = ref<string | null>(null)
+let celebrationHandle: ReturnType<typeof setTimeout> | undefined
+
+function celebrate(taskId: string) {
+  clearTimeout(celebrationHandle)
+  justCompletedId.value = taskId
+  celebrationHandle = setTimeout(() => (justCompletedId.value = null), 750)
+}
+onUnmounted(() => clearTimeout(celebrationHandle))
 
 const statusLabel = computed<Record<ChildTaskResponse['status'], string>>(() => ({
   AVAILABLE: '',
@@ -26,22 +47,33 @@ const statusLabel = computed<Record<ChildTaskResponse['status'], string>>(() => 
   CLAIMED_BY_OTHERS: t('tasques.statusClaimedByOthers'),
 }))
 
-async function loadTasks() {
+function isDone(task: ChildTaskResponse) {
+  return task.status === 'PENDING' || task.status === 'APPROVED'
+}
+
+function detail(task: ChildTaskResponse) {
+  if (task.status === 'CLAIMED_BY_OTHERS' && task.participantNames.length) {
+    return t('tasques.claimedByNames', { names: task.participantNames.join(', ') })
+  }
+  if (task.status === 'PENDING' && task.participantNames.length > 1) {
+    return t('tasques.collaboratedWith', { names: task.participantNames.filter((n) => n !== auth.displayName).join(', ') })
+  }
+  return statusLabel.value[task.status]
+}
+
+async function load() {
   const childId = auth.childId
   if (!childId) return
-  const { data } = await api.get<ChildTaskResponse[]>(`/api/children/${childId}/tasks`)
-  tasks.value = data
+  const [tasksRes, pointsRes] = await Promise.all([
+    api.get<ChildTaskResponse[]>(`/api/children/${childId}/tasks`),
+    api.get<PointsStatusResponse>(`/api/children/${childId}/points`),
+  ])
+  tasks.value = tasksRes.data
+  points.value = pointsRes.data.balance
   loading.value = false
 }
 
-async function loadSiblings() {
-  const familyId = auth.familyId
-  if (!familyId) return
-  const { data } = await api.get<ChildSummary[]>(`/api/families/${familyId}/children`)
-  siblings.value = data.filter((c) => c.id !== auth.childId)
-}
-
-// Assistent de col·laboració (Prompt 15) — només per a tasques Extra sense assignació fixa.
+// Assistent de col·laboració — només per a tasques amb més d'un fill assignat, i només amb ells.
 const collabTask = ref<ChildTaskResponse | null>(null)
 const collabStep = ref<1 | 2>(1)
 const collabSelected = ref<string[]>([])
@@ -49,11 +81,8 @@ const submittingCollab = ref(false)
 const collabDone = ref(false)
 
 const collabParticipantCount = computed(() => 1 + collabSelected.value.length)
-const collabShareMoney = computed(() =>
-  collabTask.value ? Math.round((collabTask.value.rewardMoney / collabParticipantCount.value) * 100) / 100 : 0,
-)
-const collabShareMinutes = computed(() =>
-  collabTask.value ? Math.floor(collabTask.value.rewardScreenMinutes / collabParticipantCount.value) : 0,
+const collabSharePoints = computed(() =>
+  collabTask.value ? Math.floor(collabTask.value.points / collabParticipantCount.value) : 0,
 )
 
 function toggleSibling(id: string) {
@@ -64,110 +93,128 @@ function toggleSibling(id: string) {
 
 function openTask(task: ChildTaskResponse) {
   if (task.status !== 'AVAILABLE' || completingId.value) return
-  if (task.taskType === 'EXTRA') {
+  if (task.collaborative) {
     collabTask.value = task
     collabStep.value = 1
     collabSelected.value = []
     collabDone.value = false
     return
   }
-  markDoneDirect(task, [])
+  markDoneDirect(task)
 }
 
-async function markDoneDirect(task: ChildTaskResponse, collaboratorChildIds: string[]) {
-  completingId.value = task.id
+/** Marca la tasca com a feta i refresca la llista. El saldo no puja aquí: els punts només
+ * entren quan un pare l'aprova. Torna false si el backend l'ha rebutjat (p. ex. un germà
+ * se l'ha endut mentrestant), i en aquest cas la llista també es refresca. */
+async function submitCompletion(task: ChildTaskResponse, collaboratorChildIds: string[]) {
+  error.value = null
+  let completed = false
   try {
     await api.post(`/api/tasks/${task.id}/complete`, { collaboratorChildIds })
-    await loadTasks()
-    await childTasks.refresh()
-  } finally {
-    completingId.value = null
+    completed = true
+  } catch (err) {
+    error.value = apiErrorMessage(err)
   }
+  await Promise.all([load(), childTasks.refresh()]).catch(() => undefined)
+  return completed
+}
+
+async function markDoneDirect(task: ChildTaskResponse) {
+  completingId.value = task.id
+  if (await submitCompletion(task, [])) celebrate(task.id)
+  completingId.value = null
 }
 
 function collabAlone() {
   if (!collabTask.value) return
   const task = collabTask.value
   closeCollab()
-  markDoneDirect(task, [])
-}
-
-function collabNeedsHelp() {
-  collabStep.value = 2
-}
-
-function collabBack() {
-  collabStep.value = 1
+  markDoneDirect(task)
 }
 
 async function collabConfirm() {
   if (!collabTask.value || submittingCollab.value) return
   submittingCollab.value = true
-  try {
-    await api.post(`/api/tasks/${collabTask.value.id}/complete`, { collaboratorChildIds: collabSelected.value })
-    collabDone.value = true
-    await loadTasks()
-    await childTasks.refresh()
-  } finally {
-    submittingCollab.value = false
-  }
+  if (await submitCompletion(collabTask.value, collabSelected.value)) collabDone.value = true
+  else closeCollab()
+  submittingCollab.value = false
 }
 
 function closeCollab() {
+  // El confeti espera que es tanqui l'assistent: a sota no es veuria.
+  if (collabDone.value && collabTask.value) celebrate(collabTask.value.id)
   collabTask.value = null
   collabStep.value = 1
   collabSelected.value = []
   collabDone.value = false
 }
 
-function siblingName(id: string) {
-  return siblings.value.find((s) => s.id === id)?.displayName ?? ''
-}
-
-onMounted(() => {
-  loadTasks()
-  loadSiblings()
-})
+onMounted(load)
 </script>
 
 <template>
   <div class="tasques">
-    <ChildScreenHeader :title="t('tasques.title')" />
-    <p class="tasques__sub">{{ t('tasques.subtitle') }}</p>
+    <header class="tasques__head">
+      <div class="tasques__head-row">
+        <div class="tasques__identity">
+          <ChildAvatar :color="auth.avatarColor" :icon="auth.avatarIcon" :name="auth.displayName ?? ''" />
+          <div>
+            <div class="tasques__today">{{ t('tasques.today') }}</div>
+            <h1>{{ t('inici.greeting', { name: auth.displayName }) }}</h1>
+          </div>
+        </div>
+        <RouterLink
+          v-if="points !== null"
+          :to="{ name: 'child-canje' }"
+          class="points-pill"
+          :class="{ 'pill-pulse': justCompletedId }"
+          :aria-label="`${t('tasques.redeemLink')}: ${t('common.pointsValue', { n: points })}`"
+        >
+          <PointsIcon />
+          {{ t('common.pointsValue', { n: points }) }}
+        </RouterLink>
+      </div>
+      <p class="tasques__sub">{{ t('tasques.subtitle') }}</p>
+    </header>
 
+    <p v-if="error" class="tasques__error" role="alert">{{ error }}</p>
     <p v-if="!loading && tasks.length === 0" class="tasques__empty">{{ t('tasques.empty') }}</p>
 
-    <div
-      v-for="task in tasks"
-      :key="task.id"
-      class="task-row"
-      :class="`task-row--${task.status.toLowerCase()}`"
-      @click="openTask(task)"
-    >
-      <div class="task-row__check">
-        <span v-if="task.status !== 'AVAILABLE' && task.status !== 'CLAIMED_BY_OTHERS'">✓</span>
-      </div>
-      <div class="task-row__body">
-        <div class="task-row__title" :class="{ 'task-row__title--done': task.status !== 'AVAILABLE' }">
-          {{ task.name }}
-        </div>
-        <div class="task-row__reward">
-          {{ t('tasques.rewardLabel') }}
-          <AmountDisplay v-if="task.rewardMoney > 0" :value="task.rewardMoney" unit="€" />
-          <span v-if="task.rewardMoney > 0 && task.rewardScreenMinutes > 0"> · </span>
-          <span v-if="task.rewardScreenMinutes > 0">+{{ task.rewardScreenMinutes }} {{ t('common.minutesAbbr') }}</span>
-        </div>
-        <div v-if="task.status === 'CLAIMED_BY_OTHERS' && task.participantNames.length" class="task-row__participants">
-          {{ t('tasques.claimedByNames', { names: task.participantNames.join(', ') }) }}
-        </div>
-        <div v-else-if="task.status === 'PENDING' && task.participantNames.length > 1" class="task-row__participants">
-          {{ t('tasques.collaboratedWith', { names: task.participantNames.filter((n) => n !== auth.displayName).join(', ') }) }}
-        </div>
-      </div>
-      <div class="task-row__status">{{ statusLabel[task.status] }}</div>
+    <div class="tasques__grid">
+      <button
+        v-for="task in tasks"
+        :key="task.id"
+        type="button"
+        class="task-card"
+        :class="[`task-card--${task.status.toLowerCase()}`, { 'card-settle': justCompletedId === task.id }]"
+        :disabled="task.status !== 'AVAILABLE' || !!completingId"
+        @click="openTask(task)"
+      >
+        <template v-if="justCompletedId === task.id">
+          <span
+            v-for="(piece, i) in CONFETTI"
+            :key="i"
+            aria-hidden="true"
+            class="confetto"
+            :style="{ background: piece.color, animationDelay: piece.delay, '--dx': `${piece.dx}px`, '--dy': `${piece.dy}px` }"
+          />
+        </template>
+        <span class="task-card__top">
+          <span class="task-card__icon" :style="{ background: taskIconColor(task.icon) }"><TaskIcon :name="task.icon" /></span>
+          <span v-if="isDone(task)" class="task-card__done">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            {{ t('tasques.done') }}
+          </span>
+          <span v-else class="task-card__points">+{{ task.points }}</span>
+        </span>
+        <span class="task-card__name">{{ task.name }}</span>
+        <span v-if="task.status !== 'AVAILABLE'" class="task-card__detail">{{ detail(task) }}</span>
+      </button>
     </div>
 
-    <!-- Assistent de col·laboració — tasca Extra, 2 pantalles (Prompt 15) -->
+    <p class="tasques__hint">{{ t('tasques.redeemHint') }}</p>
+
+    <!-- Assistent de col·laboració — tasca amb més d'un fill assignat, 2 pantalles -->
     <div v-if="collabTask" class="collab-overlay">
       <div class="collab-card">
         <template v-if="collabDone">
@@ -178,7 +225,7 @@ onMounted(() => {
           <div class="collab-title">{{ t('tasques.collabAskHelp') }}</div>
           <div class="collab-actions collab-actions--stacked">
             <BaseButton variant="primary" :disabled="!!completingId" @click="collabAlone">{{ t('tasques.collabAlone') }}</BaseButton>
-            <BaseButton variant="accent" @click="collabNeedsHelp">{{ t('tasques.collabHelped') }}</BaseButton>
+            <BaseButton variant="accent" @click="collabStep = 2">{{ t('tasques.collabHelped') }}</BaseButton>
           </div>
           <button type="button" class="collab-close" @click="closeCollab">{{ t('common.cancel') }}</button>
         </template>
@@ -186,22 +233,22 @@ onMounted(() => {
           <div class="collab-title">{{ t('tasques.collabWhoHelped') }}</div>
           <div class="collab-chip-row">
             <button
-              v-for="sibling in siblings"
-              :key="sibling.id"
+              v-for="sibling in collabTask.coAssignees"
+              :key="sibling.childId"
               type="button"
               class="collab-chip"
-              :class="{ active: collabSelected.includes(sibling.id) }"
-              @click="toggleSibling(sibling.id)"
+              :class="{ active: collabSelected.includes(sibling.childId) }"
+              @click="toggleSibling(sibling.childId)"
             >
               {{ sibling.displayName }}
             </button>
           </div>
-          <p class="collab-hint">
-            {{ t('tasques.collabShareHint', { count: collabParticipantCount, money: collabShareMoney, minutes: collabShareMinutes }) }}
+          <p v-if="collabSelected.length > 0" class="collab-hint">
+            {{ t('tasques.collabShareHint', { count: collabParticipantCount, points: collabSharePoints }) }}
           </p>
           <div class="collab-actions">
-            <BaseButton variant="ghost" @click="collabBack">{{ t('tasques.collabBack') }}</BaseButton>
-            <BaseButton variant="primary" :disabled="submittingCollab" @click="collabConfirm">
+            <BaseButton variant="ghost" @click="collabStep = 1">{{ t('tasques.collabBack') }}</BaseButton>
+            <BaseButton variant="primary" :disabled="submittingCollab || collabSelected.length === 0" @click="collabConfirm">
               {{ submittingCollab ? t('common.saving') : t('tasques.collabConfirm') }}
             </BaseButton>
           </div>
@@ -213,133 +260,234 @@ onMounted(() => {
 
 <style scoped>
 .tasques {
+  --spring: linear(0, 0.016 0.5%, 0.06 1%, 0.226 2%, 1.116 5.4%, 1.375 6.6%, 1.527 7.7%, 1.565 8.2%, 1.585 8.8%, 1.581 9.3%, 1.559 9.8%, 1.458 10.9%, 0.937 14.3%, 0.784 15.5%, 0.693 16.6%, 0.67 17.1%, 0.657 17.7%, 0.671 18.7%, 0.729 19.8%, 1.042 23.3%, 1.13 24.5%, 1.182 25.6%, 1.201 26.7%, 1.192 27.7%, 1.156 28.8%, 0.977 32.2%, 0.925 33.4%, 0.894 34.5%, 0.882 35.6%, 0.887 36.6%, 0.907 37.7%, 1.045 42.4%, 1.069 44.5%, 1.059 46.3%, 0.979 50.9%, 0.96 53.4%, 0.966 55.3%, 1.013 59.9%, 1.024 62.3%, 0.986 71.2%, 1.008 79.9%, 0.995 88.9%, 1);
+
   max-width: 480px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 2rem;
+}
+
+@keyframes pillPulse {
+  from { transform: scale(1.32); }
+  to { transform: scale(1); }
+}
+
+@keyframes confettiBurst {
+  to {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes cardSettle {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.pill-pulse {
+  animation: pillPulse 0.5s var(--spring) both;
+}
+
+.confetto {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: confettiBurst 0.7s ease-out both;
+}
+
+.card-settle {
+  animation: cardSettle 0.5s var(--spring) both;
+}
+
+.tasques__head {
+  background: var(--primary);
+  color: white;
+  padding: 20px 20px 28px;
+  border-radius: 0 0 28px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tasques__head-row,
+.tasques__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tasques__head-row {
+  justify-content: space-between;
+}
+
+.tasques__identity {
+  min-width: 0;
+}
+
+.tasques__head h1 {
+  font-size: 19px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tasques__today {
+  font-size: 12px;
+  opacity: 0.8;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.points-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: 999px;
 }
 
 .tasques__sub {
-  color: var(--muted);
+  font-size: 13px;
+  opacity: 0.9;
+  margin: 0;
+}
+
+.tasques__error,
+.tasques__empty {
   font-size: 0.85rem;
-  margin: 0 0 1.1rem;
+  margin: 18px 18px 0;
+}
+
+.tasques__error {
+  color: var(--error);
+  font-weight: 700;
 }
 
 .tasques__empty {
   color: var(--muted);
-  font-size: 0.85rem;
 }
 
-.task-row {
+.tasques__grid {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tasques__hint {
+  padding: 0 20px 18px;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.task-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  border: none;
+  border-radius: 20px;
+  background: white;
+  color: var(--text);
+  text-align: left;
+  box-shadow: 0 2px 10px rgba(42, 33, 69, 0.08);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, scale 0.15s ease;
+}
+
+.task-card:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.task-card:disabled {
+  cursor: default;
+}
+
+.task-card--rejected,
+.task-card--claimed_by_others {
+  opacity: 0.7;
+}
+
+.task-card__top {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem;
-  background: white;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.task-card__icon {
+  width: 46px;
+  height: 46px;
   border-radius: 14px;
-  margin-bottom: 0.6rem;
-  box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--text) 12%, transparent);
-  cursor: pointer;
-  transition: background 0.3s ease;
-}
-
-.task-row--pending {
-  background: #fff7e6;
-  cursor: default;
-}
-
-.task-row--approved {
-  cursor: default;
-}
-
-.task-row--rejected {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.task-row--claimed_by_others {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.task-row__check {
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
-  border: 2px solid var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  font-size: 0.85rem;
   color: white;
-  transition: all 0.25s ease;
 }
 
-.task-row--pending .task-row__check {
-  border-color: var(--warning);
-  background: var(--warning);
+.task-card__points {
+  background: #fff4d6;
+  color: #8a6b00;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
 }
 
-.task-row--approved .task-row__check {
-  border-color: var(--success);
-  background: var(--success);
-}
-
-.task-row--rejected .task-row__check {
-  border-color: var(--muted);
-  background: var(--muted);
-}
-
-.task-row--claimed_by_others .task-row__check {
-  border-color: var(--muted);
-}
-
-.task-row__body {
-  flex: 1;
-  min-width: 0;
-}
-
-.task-row__title {
-  font-weight: 700;
-  font-size: 0.9rem;
-}
-
-.task-row__title--done {
-  color: var(--muted);
-}
-
-.task-row__reward {
-  font-size: 0.76rem;
-  color: var(--muted);
-  margin-top: 0.15rem;
+.task-card__done {
   display: flex;
-  gap: 0.15rem;
-  align-items: baseline;
+  align-items: center;
+  gap: 4px;
+  color: #157a3f;
+  font-weight: 800;
+  font-size: 12px;
 }
 
-.task-row__participants {
-  font-size: 0.72rem;
-  color: var(--primary);
-  margin-top: 0.2rem;
+.task-card__name {
+  font-family: var(--font-heading);
+  font-size: 15px;
   font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
-.task-row__status {
-  margin-left: auto;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--warning);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.task-row--approved .task-row__status {
-  color: var(--success);
-}
-
-.task-row--rejected .task-row__status,
-.task-row--claimed_by_others .task-row__status {
+.task-card__detail {
+  font-size: 12px;
+  line-height: 1.3;
   color: var(--muted);
+}
+
+.points-pill:focus-visible,
+.task-card:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-pulse,
+  .card-settle {
+    animation: none;
+  }
+
+  /* Sense animació, les peces quedarien quietes al mig de la targeta. */
+  .confetto {
+    display: none;
+  }
 }
 
 .collab-overlay {
