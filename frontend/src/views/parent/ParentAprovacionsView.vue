@@ -32,8 +32,7 @@ const groups = computed(() => {
     completionGroupId,
     taskName: items[0]!.taskName,
     childNames: items.map((i) => i.childName),
-    rewardMoney: items[0]!.rewardMoney,
-    rewardScreenMinutes: items[0]!.rewardScreenMinutes,
+    rewardPoints: items[0]!.rewardPoints,
   }))
 })
 
@@ -92,8 +91,7 @@ onMounted(load)
           <div class="approval-row__title">{{ group.childNames.join(' + ') }} — {{ group.taskName }}</div>
           <div class="approval-row__sub">
             {{ t('aprovacions.requestedReward') }}
-            <template v-if="group.rewardMoney > 0"><AmountDisplay :value="group.rewardMoney" unit="€" /></template>
-            <template v-if="group.rewardScreenMinutes > 0"> +{{ group.rewardScreenMinutes }} {{ t('common.minutesAbbr') }}</template>
+            <strong>{{ t('common.pointsGain', { n: group.rewardPoints }) }}</strong>
             <span v-if="group.childNames.length > 1" class="approval-row__collab">{{ t('aprovacions.collaborative') }}</span>
           </div>
         </div>

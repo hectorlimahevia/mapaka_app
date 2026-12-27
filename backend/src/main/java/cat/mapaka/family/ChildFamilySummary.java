@@ -17,5 +17,7 @@ public record ChildFamilySummary(
         BigDecimal totalBalance,
         long pendingApprovalsCount,
         List<GoalAllocationSummary> goals,
-        Integer screenMinutes) {
+        Integer screenMinutes,
+        /** Saldo de punts (pot ser negatiu si s'han aplicat penalitzacions). */
+        Integer points) {
 }

@@ -13,5 +13,6 @@ public enum MoneySourceType {
     REVERSAL,
     GOAL_CONTRIBUTION,
     DONATION,
-    TASK_PENALTY
+    TASK_PENALTY,
+    REDEMPTION
 }

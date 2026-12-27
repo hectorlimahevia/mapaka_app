@@ -6,7 +6,7 @@ import BadgeCounter from '@/components/base/BadgeCounter.vue'
 import LanguageSwitcher from '@/components/base/LanguageSwitcher.vue'
 import { useAuthStore } from '@/stores/auth'
 
-type IconName = 'home' | 'tasks' | 'target' | 'device' | 'family' | 'check' | 'child' | 'settings'
+type IconName = 'home' | 'tasks' | 'target' | 'device' | 'family' | 'check' | 'child' | 'settings' | 'ticket'
 
 defineProps<{
   items: { name: string; label: string; icon: IconName; badge?: number }[]

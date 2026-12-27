@@ -9,7 +9,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -37,11 +36,6 @@ public class Task {
     @Column(columnDefinition = "text")
     private String description;
 
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "task_type", nullable = false, columnDefinition = "task_type")
-    private TaskType taskType;
-
     @Column(length = 50)
     private String icon;
 
@@ -62,13 +56,14 @@ public class Task {
     @Column(name = "max_completions_per_period")
     private Integer maxCompletionsPerPeriod;
 
-    /** Només rellevants quan taskType = RESPONSIBILITY — s'apliquen manualment des de
-     * "Tasques incompletes", mai de forma automàtica (Prompt 15). */
-    @Column(name = "penalty_money_amount", nullable = false, precision = 10, scale = 2)
-    private BigDecimal penaltyMoneyAmount;
+    /** Únic valor de la tasca (Prompt 17): els punts que es guanyen quan un PARENT l'aprova. */
+    @Column(nullable = false)
+    private int points;
 
-    @Column(name = "penalty_screen_minutes", nullable = false)
-    private int penaltyScreenMinutes;
+    /** Punts que resta si no es fa; 0 = sense penalització. S'aplica manualment des de
+     * "Tasques incompletes", mai de forma automàtica. */
+    @Column(name = "penalty_points", nullable = false)
+    private int penaltyPoints;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false)

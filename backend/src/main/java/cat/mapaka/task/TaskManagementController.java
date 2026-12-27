@@ -46,11 +46,10 @@ public class TaskManagementController {
 
     @GetMapping("/api/tasks")
     public List<TaskManagementResponse> list(
-            @RequestParam(required = false) TaskType type,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) UUID childId,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        return taskManagementService.list(user.familyId(), type, active, childId);
+        return taskManagementService.list(user.familyId(), active, childId);
     }
 
     @PostMapping("/api/tasks")

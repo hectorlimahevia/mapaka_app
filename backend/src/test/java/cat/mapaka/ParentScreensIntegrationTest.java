@@ -15,6 +15,7 @@ import cat.mapaka.money.MoneyController;
 import cat.mapaka.money.MoneyTransactionRepository;
 import cat.mapaka.money.MoneyTransactionResponse;
 import cat.mapaka.money.WalletType;
+import cat.mapaka.points.PointsTransactionRepository;
 import cat.mapaka.savings.SavingsGoal;
 import cat.mapaka.savings.SavingsGoalRepository;
 import cat.mapaka.savings.SavingsGoalStatus;
@@ -75,7 +76,7 @@ class ParentScreensIntegrationTest {
     @Autowired UserRepository userRepository;
     @Autowired ChildProfileRepository childProfileRepository;
     @Autowired TaskRepository taskRepository;
-    @Autowired TaskRewardRepository taskRewardRepository;
+    @Autowired PointsTransactionRepository pointsTransactionRepository;
     @Autowired TaskAssignmentRepository taskAssignmentRepository;
     @Autowired TaskCompletionRepository taskCompletionRepository;
     @Autowired ScreenTagRepository screenTagRepository;
@@ -148,112 +149,52 @@ class ParentScreensIntegrationTest {
 
     @Test
     @Transactional
-    void approve_generatesMoneyAndScreenTimeTransactions_reject_generatesNone() {
+    void approve_creditsOnlyPoints_reject_generatesNone() {
         Fixture f = seed();
         AuthenticatedUser parent = asParent(f);
         authenticateAs(parent);
 
-        // Regla pròpia 75%/25% perquè el repartiment es calculi a l'aprovació (no en crear la tasca).
-        childManagementController.updateAllowance(
-                f.child.getId(), new AllowanceRuleUpdateRequest(new BigDecimal("10.00"), new BigDecimal("75"), new BigDecimal("25")), parent);
-
-        Task task = taskRepository.save(Task.builder()
-                .family(f.family).name("Rentar cotxe").taskType(TaskType.EXTRA)
-                .active(true).requiresApproval(true).repeatable(true)
-                .recurrenceType(RecurrenceType.WEEKLY).createdBy(f.parentUser)
-                .penaltyMoneyAmount(BigDecimal.ZERO).penaltyScreenMinutes(0).build());
-        taskRewardRepository.save(TaskReward.builder()
-                .task(task).moneyAmount(new BigDecimal("4.00"))
-                .screenMinutes(15).active(true).build());
-        taskAssignmentRepository.save(TaskAssignment.builder().task(task).child(f.child).active(true).build());
-
-        TaskCompletion completion = taskCompletionRepository.save(TaskCompletion.builder()
-                .task(task).child(f.child).completedAt(java.time.Instant.now())
-                .status(TaskCompletionStatus.PENDING)
-                .rewardMoney(new BigDecimal("4.00"))
-                .rewardScreenMinutes(15).build());
+        Task task = saveTask(f, "Rentar cotxe", RecurrenceType.WEEKLY, 20, 0, f.child);
+        TaskCompletion completion = savePending(task, f.child, 20);
 
         List<PendingApprovalResponse> pending = pendingApprovalsController.pendingApprovals(f.family.getId(), parent);
         assertThat(pending).hasSize(1);
+        assertThat(pending.get(0).rewardPoints()).isEqualTo(20);
 
         approvalController.approve(completion.getId(), parent);
 
-        List<ChildFamilySummary> summary = familySummaryController.summary(f.family.getId(), parent);
-        assertThat(summary.get(0).spendingBalance()).isEqualByComparingTo("3.00");
-        assertThat(summary.get(0).savingsBalance()).isEqualByComparingTo("1.00");
-        assertThat(summary.get(0).pendingApprovalsCount()).isZero();
-
-        var screenStatus = screenTimeController.today(f.child.getId(), asChild(f));
-        assertThat(screenStatus.availableMinutes()).isEqualTo(15);
+        ChildFamilySummary summary = familySummaryController.summary(f.family.getId(), parent).get(0);
+        assertThat(summary.points()).isEqualTo(20);
+        assertThat(summary.pendingApprovalsCount()).isZero();
+        // Una tasca ja no reparteix diners ni minuts directament.
+        assertThat(summary.totalBalance()).isEqualByComparingTo("0.00");
+        assertThat(summary.screenMinutes()).isZero();
 
         // Ja resolta: una segona aprovació ha de fallar (RN-03).
         assertThatThrownBy(() -> approvalController.approve(completion.getId(), parent))
                 .isInstanceOf(DomainException.class);
 
         // Una tasca nova, rebutjada: no genera cap moviment.
-        TaskCompletion second = taskCompletionRepository.save(TaskCompletion.builder()
-                .task(task).child(f.child).completedAt(java.time.Instant.now())
-                .status(TaskCompletionStatus.PENDING)
-                .rewardMoney(new BigDecimal("3.00"))
-                .rewardScreenMinutes(0).build());
+        TaskCompletion second = savePending(task, f.child, 20);
         approvalController.reject(second.getId(), parent);
-
-        List<FamilyMoneyTransactionResponse> movements =
-                familySummaryController.movements(f.family.getId(), null, null, null, 0, 50, parent);
-        assertThat(movements).hasSize(2); // spending + savings del primer, cap del rebutjat
+        assertThat(pointsTransactionRepository.findByChildIdOrderByCreatedAtDesc(f.child.getId())).hasSize(1);
     }
 
-    @Test
-    @Transactional
-    void approve_withActiveGoal_splitsInThreeAndAutoCompletesGoal() {
-        Fixture f = seed();
-        AuthenticatedUser parent = asParent(f);
-        authenticateAs(parent);
-
-        // 80% gastar / 20% estalvi, i un objectiu que es queda un altre 20% del "per gastar".
-        childManagementController.updateAllowance(
-                f.child.getId(), new AllowanceRuleUpdateRequest(new BigDecimal("10.00"), new BigDecimal("80"), new BigDecimal("20")), parent);
-        SavingsGoal goal = savingsGoalRepository.save(SavingsGoal.builder()
-                .child(f.child).name("Bici").targetAmount(new BigDecimal("2.00"))
-                .allocationPercentage(new BigDecimal("20")).status(SavingsGoalStatus.ACTIVE).build());
-
+    private Task saveTask(Fixture f, String name, RecurrenceType recurrence, int points, int penaltyPoints, ChildProfile... assigned) {
         Task task = taskRepository.save(Task.builder()
-                .family(f.family).name("Passejar el gos").taskType(TaskType.EXTRA)
+                .family(f.family).name(name).points(points).penaltyPoints(penaltyPoints)
                 .active(true).requiresApproval(true).repeatable(true)
-                .recurrenceType(RecurrenceType.WEEKLY).createdBy(f.parentUser)
-                .penaltyMoneyAmount(BigDecimal.ZERO).penaltyScreenMinutes(0).build());
-        taskRewardRepository.save(TaskReward.builder()
-                .task(task).moneyAmount(new BigDecimal("10.00")).screenMinutes(0).active(true).build());
-        taskAssignmentRepository.save(TaskAssignment.builder().task(task).child(f.child).active(true).build());
+                .recurrenceType(recurrence).createdBy(f.parentUser).build());
+        for (ChildProfile child : assigned) {
+            taskAssignmentRepository.save(TaskAssignment.builder().task(task).child(child).active(true).build());
+        }
+        return task;
+    }
 
-        TaskCompletion completion = taskCompletionRepository.save(TaskCompletion.builder()
-                .task(task).child(f.child).completedAt(java.time.Instant.now())
-                .status(TaskCompletionStatus.PENDING)
-                .rewardMoney(new BigDecimal("10.00")).rewardScreenMinutes(0).build());
-
-        approvalController.approve(completion.getId(), parent);
-
-        // 10€: 60% gastar (80-20 de l'objectiu) = 6€, 20% estalvi = 2€, 20% objectiu = 2€.
-        List<ChildFamilySummary> summary = familySummaryController.summary(f.family.getId(), parent);
-        assertThat(summary.get(0).spendingBalance()).isEqualByComparingTo("6.00");
-        assertThat(summary.get(0).savingsBalance()).isEqualByComparingTo("2.00");
-        assertThat(moneyTransactionRepository.balanceFor(f.child.getId(), WalletType.GOAL)).isEqualByComparingTo("2.00");
-
-        // L'objectiu (target 2.00) s'ha completat sol amb aquesta única aportació.
-        SavingsGoal reloaded = savingsGoalRepository.findById(goal.getId()).orElseThrow();
-        assertThat(reloaded.getStatus()).isEqualTo(SavingsGoalStatus.COMPLETED);
-
-        // Un cop completat, el seu 20% torna a "gastar" en el següent repartiment.
-        TaskCompletion second = taskCompletionRepository.save(TaskCompletion.builder()
-                .task(task).child(f.child).completedAt(java.time.Instant.now())
-                .status(TaskCompletionStatus.PENDING)
-                .rewardMoney(new BigDecimal("10.00")).rewardScreenMinutes(0).build());
-        approvalController.approve(second.getId(), parent);
-
-        List<ChildFamilySummary> summaryAfter = familySummaryController.summary(f.family.getId(), parent);
-        assertThat(summaryAfter.get(0).spendingBalance()).isEqualByComparingTo("14.00"); // 6 + 8 (80% de 10)
-        assertThat(summaryAfter.get(0).savingsBalance()).isEqualByComparingTo("4.00"); // 2 + 2 (20% de 10)
-        assertThat(moneyTransactionRepository.balanceFor(f.child.getId(), WalletType.GOAL)).isEqualByComparingTo("2.00"); // sense canvis
+    private TaskCompletion savePending(Task task, ChildProfile child, int points) {
+        return taskCompletionRepository.save(TaskCompletion.builder()
+                .task(task).child(child).completedAt(java.time.Instant.now())
+                .status(TaskCompletionStatus.PENDING).rewardPoints(points).build());
     }
 
     private AuthenticatedUser asChild(Fixture f) {
@@ -322,35 +263,41 @@ class ParentScreensIntegrationTest {
 
     @Test
     @Transactional
-    void extraTask_collaborationBlocksOthersAndSplitsRewardEvenlyOnGroupApproval() {
+    void sharedTask_collaborationBlocksOthersAndSplitsPointsOnGroupApproval() {
         Fixture f = seed();
         AuthenticatedUser parent = asParent(f);
-        authenticateAs(parent);
         ChildProfile sibling = seedSibling(f.family, "Sibling");
         ChildProfile outsider = seedSibling(f.family, "Outsider");
+        ChildProfile notAssigned = seedSibling(f.family, "NotAssigned");
 
-        Task task = taskRepository.save(Task.builder()
-                .family(f.family).name("Rentar el cotxe").taskType(TaskType.EXTRA)
-                .active(true).requiresApproval(true).repeatable(true)
-                .recurrenceType(RecurrenceType.WEEKLY).createdBy(f.parentUser)
-                .penaltyMoneyAmount(BigDecimal.ZERO).penaltyScreenMinutes(0).build());
-        taskRewardRepository.save(TaskReward.builder()
-                .task(task).moneyAmount(new BigDecimal("10.00")).screenMinutes(20).active(true).build());
+        // 25 punts entre 2 = 12 cadascú: divisió entera, el residu es descarta.
+        Task task = saveTask(f, "Rentar el cotxe", RecurrenceType.WEEKLY, 25, 0, f.child, sibling, outsider);
+
+        authenticateAs(asChild(f.child));
+        ChildTaskResponse view = taskController.tasks(f.child.getId(), asChild(f.child)).get(0);
+        assertThat(view.collaborative()).isTrue();
+        assertThat(view.coAssignees()).extracting(ChildTaskResponse.CoAssignee::childId)
+                .containsExactlyInAnyOrder(sibling.getId(), outsider.getId());
+        // Qui no la té assignada ja no la veu, ni pot constar com a col·laborador.
+        assertThat(taskController.tasks(notAssigned.getId(), asChild(notAssigned))).isEmpty();
+        assertThatThrownBy(() -> taskController.complete(
+                task.getId(), new CompleteTaskRequest(List.of(notAssigned.getId())), asChild(f.child)))
+                .isInstanceOf(DomainException.class)
+                .hasFieldOrPropertyWithValue("code", "INVALID_COLLABORATOR");
 
         // f.child la reclama amb l'ajuda de sibling.
-        authenticateAs(asChild(f.child));
-        taskController.complete(task.getId(), new cat.mapaka.task.CompleteTaskRequest(List.of(sibling.getId())), asChild(f.child));
+        taskController.complete(task.getId(), new CompleteTaskRequest(List.of(sibling.getId())), asChild(f.child));
 
         // outsider, que no hi participa, la veu com a ja reclamada — i no la pot marcar.
-        List<ChildTaskResponse> outsiderView = taskController.tasks(outsider.getId(), asChild(outsider));
-        assertThat(outsiderView.get(0).status()).isEqualTo(ChildTaskStatus.CLAIMED_BY_OTHERS);
+        assertThat(taskController.tasks(outsider.getId(), asChild(outsider)).get(0).status())
+                .isEqualTo(ChildTaskStatus.CLAIMED_BY_OTHERS);
         assertThatThrownBy(() -> taskController.complete(
-                task.getId(), new cat.mapaka.task.CompleteTaskRequest(List.of()), asChild(outsider)))
+                task.getId(), new CompleteTaskRequest(List.of()), asChild(outsider)))
                 .isInstanceOf(DomainException.class);
 
-        List<ChildTaskResponse> siblingView = taskController.tasks(sibling.getId(), asChild(sibling));
-        assertThat(siblingView.get(0).status()).isEqualTo(ChildTaskStatus.PENDING);
-        assertThat(siblingView.get(0).participantNames()).containsExactlyInAnyOrder("Kid", "Sibling");
+        ChildTaskResponse siblingView = taskController.tasks(sibling.getId(), asChild(sibling)).get(0);
+        assertThat(siblingView.status()).isEqualTo(ChildTaskStatus.PENDING);
+        assertThat(siblingView.participantNames()).containsExactlyInAnyOrder("Kid", "Sibling");
 
         authenticateAs(parent);
         List<PendingApprovalResponse> pending = pendingApprovalsController.pendingApprovals(f.family.getId(), parent);
@@ -360,95 +307,92 @@ class ParentScreensIntegrationTest {
 
         approvalController.approveGroup(groupId, parent);
 
-        // 10€ i 20 min repartits a parts iguals entre els dos participants (5€ i 10 min cadascun).
-        List<ChildFamilySummary> summary = familySummaryController.summary(f.family.getId(), parent);
-        summary.forEach(s -> {
-            if (s.childId().equals(f.child.getId()) || s.childId().equals(sibling.getId())) {
-                assertThat(s.spendingBalance().add(s.savingsBalance())).isEqualByComparingTo("5.00");
-            }
-        });
+        assertThat(pointsTransactionRepository.balanceFor(f.child.getId())).isEqualTo(12);
+        assertThat(pointsTransactionRepository.balanceFor(sibling.getId())).isEqualTo(12);
+        assertThat(pointsTransactionRepository.balanceFor(outsider.getId())).isZero();
     }
 
     @Test
     @Transactional
-    void responsibilityTask_incompleteListsChildUntilPenaltyApplied() {
+    void sharedTask_onePointBetweenTwo_isApprovedWithoutAnyMovement() {
+        Fixture f = seed();
+        ChildProfile sibling = seedSibling(f.family, "Sibling");
+        Task task = saveTask(f, "Poca cosa", RecurrenceType.WEEKLY, 1, 0, f.child, sibling);
+        authenticateAs(asChild(f.child));
+        taskController.complete(task.getId(), new CompleteTaskRequest(List.of(sibling.getId())), asChild(f.child));
+
+        AuthenticatedUser parent = asParent(f);
+        authenticateAs(parent);
+        UUID groupId = pendingApprovalsController.pendingApprovals(f.family.getId(), parent).get(0).completionGroupId();
+        approvalController.approveGroup(groupId, parent);
+
+        assertThat(pendingApprovalsController.pendingApprovals(f.family.getId(), parent)).isEmpty();
+        assertThat(pointsTransactionRepository.existsByChildId(f.child.getId())).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void incomplete_listsOnlyTasksWithPenalty_andApplyingItDebitsPoints() {
         Fixture f = seed();
         AuthenticatedUser parent = asParent(f);
         authenticateAs(parent);
-        childManagementController.updateAllowance(
-                f.child.getId(), new AllowanceRuleUpdateRequest(new BigDecimal("10.00"), new BigDecimal("80"), new BigDecimal("20")), parent);
-        savingsGoalRepository.save(SavingsGoal.builder()
-                .child(f.child).name("Bici").targetAmount(new BigDecimal("100.00"))
-                .allocationPercentage(new BigDecimal("20")).status(SavingsGoalStatus.ACTIVE).build());
 
-        Task task = taskRepository.save(Task.builder()
-                .family(f.family).name("Fer el llit").taskType(TaskType.RESPONSIBILITY)
-                .active(true).requiresApproval(true).repeatable(true)
-                .recurrenceType(RecurrenceType.DAILY).createdBy(f.parentUser)
-                .penaltyMoneyAmount(new BigDecimal("1.00")).penaltyScreenMinutes(10).build());
-        taskRewardRepository.save(TaskReward.builder()
-                .task(task).moneyAmount(new BigDecimal("0.50")).screenMinutes(0).active(true).build());
-        taskAssignmentRepository.save(TaskAssignment.builder().task(task).child(f.child).active(true).build());
+        Task withPenalty = saveTask(f, "Fer el llit", RecurrenceType.DAILY, 15, 5, f.child);
+        Task without = saveTask(f, "Parar taula", RecurrenceType.DAILY, 10, 0, f.child);
 
         List<IncompleteTaskResponse> incomplete = taskManagementController.incomplete(null, parent);
         assertThat(incomplete).hasSize(1);
-        assertThat(incomplete.get(0).childId()).isEqualTo(f.child.getId());
+        assertThat(incomplete.get(0).taskId()).isEqualTo(withPenalty.getId());
+        assertThat(incomplete.get(0).penaltyPoints()).isEqualTo(5);
 
-        taskManagementController.applyPenalty(task.getId(), f.child.getId(), parent);
+        taskManagementController.applyPenalty(withPenalty.getId(), f.child.getId(), parent);
+        ChildFamilySummary summary = familySummaryController.summary(f.family.getId(), parent).get(0);
+        assertThat(summary.points()).isEqualTo(-5);
+        assertThat(summary.totalBalance()).isEqualByComparingTo("0.00");
+        assertThat(summary.screenMinutes()).isZero();
 
-        List<ChildFamilySummary> summary = familySummaryController.summary(f.family.getId(), parent);
-        // La penalització surt sencera de "per gastar", encara que el fill tingui regla 80/20 i
-        // un objectiu actiu: ni l'estalvi ni el progrés de l'objectiu es toquen.
-        assertThat(summary.get(0).spendingBalance()).isEqualByComparingTo("-1.00");
-        assertThat(summary.get(0).savingsBalance()).isEqualByComparingTo("0.00");
-        assertThat(moneyTransactionRepository.balanceFor(f.child.getId(), WalletType.GOAL)).isEqualByComparingTo("0.00");
+        assertThatThrownBy(() -> taskManagementController.applyPenalty(without.getId(), f.child.getId(), parent))
+                .isInstanceOf(DomainException.class)
+                .hasFieldOrPropertyWithValue("code", "INVALID_TASK_PENALTY");
     }
 
     @Test
     @Transactional
-    void responsibilityTask_requiresPenalty_rewardIsOptional_extraRequiresReward() {
-        // Feedback real: una Responsabilitat sense penalització no té cap conseqüència real
-        // de no fer-la, per això la penalització hi és sempre obligatòria (la recompensa no);
-        // combinacions vàlides: recompensa+penalització, o només penalització. Una Extra, en
-        // canvi, no té penalització i per tant sempre necessita recompensa.
+    void incomplete_sharedTaskDoneByOneChild_doesNotListTheOthers() {
         Fixture f = seed();
         AuthenticatedUser parent = asParent(f);
         authenticateAs(parent);
+        ChildProfile sibling = seedSibling(f.family, "Sibling");
+        Task task = saveTask(f, "Treure el gos", RecurrenceType.DAILY, 10, 5, f.child, sibling);
+        assertThat(taskManagementController.incomplete(null, parent)).hasSize(2);
 
-        // Responsabilitat amb recompensa i SENSE penalització -> rebutjada.
-        assertThatThrownBy(() -> taskManagementController.create(
-                new CreateTaskRequest("Fer el llit", null, TaskType.RESPONSIBILITY, null, true,
-                        RecurrenceType.DAILY, new BigDecimal("0.50"), 0, BigDecimal.ZERO, 0,
-                        List.of(f.child.getId())),
-                parent))
-                .isInstanceOf(DomainException.class)
-                .satisfies(ex -> assertThat(((DomainException) ex).code()).isEqualTo("INVALID_TASK_PENALTY"));
+        approvalController.approve(savePending(task, f.child, 10).getId(), parent);
 
-        // Responsabilitat SENSE recompensa i amb penalització -> acceptada.
-        TaskManagementResponse onlyPenalty = taskManagementController.create(
-                new CreateTaskRequest("Recollir joguines", null, TaskType.RESPONSIBILITY, null, true,
-                        RecurrenceType.DAILY, BigDecimal.ZERO, 0, new BigDecimal("1.00"), 5,
-                        List.of(f.child.getId())),
+        assertThat(taskManagementController.incomplete(null, parent)).isEmpty();
+    }
+
+    @Test
+    @Transactional
+    void taskManagement_createsAndEditsPointsPenaltyAndAssignment() {
+        Fixture f = seed();
+        AuthenticatedUser parent = asParent(f);
+        authenticateAs(parent);
+        ChildProfile sibling = seedSibling(f.family, "Sibling");
+
+        TaskManagementResponse created = taskManagementController.create(
+                new CreateTaskRequest("Fer el llit", null, "bed", true, RecurrenceType.DAILY, 15, 0, List.of(f.child.getId())),
                 parent).getBody();
-        assertThat(onlyPenalty).isNotNull();
-        assertThat(onlyPenalty.rewardMoney()).isEqualByComparingTo("0.00");
-        assertThat(onlyPenalty.penaltyMoneyAmount()).isEqualByComparingTo("1.00");
+        assertThat(created).isNotNull();
+        assertThat(created.points()).isEqualTo(15);
+        assertThat(created.penaltyPoints()).isZero();
 
-        // Responsabilitat amb recompensa I penalització -> acceptada.
-        TaskManagementResponse both = taskManagementController.create(
-                new CreateTaskRequest("Treure les escombraries", null, TaskType.RESPONSIBILITY, null, true,
-                        RecurrenceType.DAILY, new BigDecimal("0.50"), 0, new BigDecimal("1.00"), 0,
-                        List.of(f.child.getId())),
-                parent).getBody();
-        assertThat(both).isNotNull();
-
-        // Extra SENSE recompensa -> rebutjada (mai té penalització que la compensi).
-        assertThatThrownBy(() -> taskManagementController.create(
-                new CreateTaskRequest("Ajudar amb la compra", null, TaskType.EXTRA, null, true,
-                        RecurrenceType.NONE, BigDecimal.ZERO, 0, null, null, List.of()),
-                parent))
-                .isInstanceOf(DomainException.class)
-                .satisfies(ex -> assertThat(((DomainException) ex).code()).isEqualTo("INVALID_TASK_REWARD"));
+        TaskManagementResponse updated = taskManagementController.update(created.id(),
+                new CreateTaskRequest("Fer el llit", null, "bed", true, RecurrenceType.DAILY, 20, 5, List.of(sibling.getId())),
+                parent);
+        assertThat(updated.points()).isEqualTo(20);
+        assertThat(updated.penaltyPoints()).isEqualTo(5);
+        assertThat(updated.assignedChildren()).extracting(TaskManagementResponse.AssignedChild::childId)
+                .containsExactly(sibling.getId());
     }
 
     @Test

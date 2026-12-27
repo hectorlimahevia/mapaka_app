@@ -1,23 +1,18 @@
 package cat.mapaka.task;
 
-import cat.mapaka.allowance.MoneySplitCalculator;
+import cat.mapaka.child.ChildProfile;
 import cat.mapaka.common.DomainException;
 import cat.mapaka.common.TransactionType;
-import cat.mapaka.money.MoneySourceType;
-import cat.mapaka.screentime.ScreenSourceType;
-import cat.mapaka.screentime.ScreenTimeTransaction;
-import cat.mapaka.screentime.ScreenTimeTransactionRepository;
+import cat.mapaka.points.PointsSourceType;
+import cat.mapaka.points.PointsTransaction;
+import cat.mapaka.points.PointsTransactionRepository;
 import cat.mapaka.user.User;
 import cat.mapaka.user.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,19 +25,16 @@ import java.util.UUID;
 public class ApprovalService {
 
     private final TaskCompletionRepository taskCompletionRepository;
-    private final ScreenTimeTransactionRepository screenTimeTransactionRepository;
+    private final PointsTransactionRepository pointsTransactionRepository;
     private final UserRepository userRepository;
-    private final MoneySplitCalculator moneySplitCalculator;
 
     public ApprovalService(
             TaskCompletionRepository taskCompletionRepository,
-            ScreenTimeTransactionRepository screenTimeTransactionRepository,
-            UserRepository userRepository,
-            MoneySplitCalculator moneySplitCalculator) {
+            PointsTransactionRepository pointsTransactionRepository,
+            UserRepository userRepository) {
         this.taskCompletionRepository = taskCompletionRepository;
-        this.screenTimeTransactionRepository = screenTimeTransactionRepository;
+        this.pointsTransactionRepository = pointsTransactionRepository;
         this.userRepository = userRepository;
-        this.moneySplitCalculator = moneySplitCalculator;
     }
 
     @Transactional
@@ -55,18 +47,7 @@ public class ApprovalService {
         completion.setReviewedAt(Instant.now());
         taskCompletionRepository.save(completion);
 
-        var child = completion.getChild();
-
-        moneySplitCalculator.apply(child, completion.getRewardMoney(), TransactionType.CREDIT,
-                MoneySourceType.TASK, completion.getId(), completion.getTask().getName(), parent);
-        if (completion.getRewardScreenMinutes() > 0) {
-            ZoneId familyZone = ZoneId.of(child.getUser().getFamily().getTimezone());
-            screenTimeTransactionRepository.save(ScreenTimeTransaction.builder()
-                    .child(child).transactionType(TransactionType.CREDIT).minutes(completion.getRewardScreenMinutes())
-                    .description(completion.getTask().getName()).sourceType(ScreenSourceType.TASK)
-                    .sourceId(completion.getId()).occurredOn(LocalDate.now(familyZone))
-                    .createdBy(parent).build());
-        }
+        creditPoints(completion.getChild(), completion.getRewardPoints(), completion, parent);
     }
 
     @Transactional
@@ -78,10 +59,9 @@ public class ApprovalService {
         taskCompletionRepository.save(completion);
     }
 
-    /** Aprova totes les files d'una finalització col·laborativa d'una tasca Extra (Prompt 15)
-     * en un sol acte: reparteix a parts iguals entre els participants la recompensa que ja
-     * es va desar a cada fila en completar-se (el mateix import total a totes), i després
-     * passa la part de cadascú pel seu propi repartiment gastar/estalvi/objectius. */
+    /** Aprova totes les files d'una finalització col·laborativa en un sol acte: reparteix a
+     * parts iguals entre els participants els punts que es van desar a cada fila en
+     * completar-se (el mateix total a totes). Divisió entera: el residu es descarta. */
     @Transactional
     public void approveGroup(List<TaskCompletion> group, UUID approvingUserId) {
         if (group.isEmpty()) {
@@ -91,12 +71,7 @@ public class ApprovalService {
             requirePending(completion);
         }
         User parent = userRepository.getReferenceById(approvingUserId);
-        Task task = group.get(0).getTask();
-        int participantCount = group.size();
-        BigDecimal totalMoney = group.get(0).getRewardMoney();
-        int totalMinutes = group.get(0).getRewardScreenMinutes();
-        BigDecimal perParticipantMoney = totalMoney.divide(BigDecimal.valueOf(participantCount), 2, RoundingMode.HALF_UP);
-        int perParticipantMinutes = totalMinutes / participantCount;
+        int perParticipantPoints = group.get(0).getRewardPoints() / group.size();
 
         for (TaskCompletion completion : group) {
             completion.setStatus(TaskCompletionStatus.APPROVED);
@@ -104,17 +79,7 @@ public class ApprovalService {
             completion.setReviewedAt(Instant.now());
             taskCompletionRepository.save(completion);
 
-            var child = completion.getChild();
-            moneySplitCalculator.apply(child, perParticipantMoney, TransactionType.CREDIT,
-                    MoneySourceType.TASK, completion.getId(), task.getName(), parent);
-            if (perParticipantMinutes > 0) {
-                ZoneId familyZone = ZoneId.of(child.getUser().getFamily().getTimezone());
-                screenTimeTransactionRepository.save(ScreenTimeTransaction.builder()
-                        .child(child).transactionType(TransactionType.CREDIT).minutes(perParticipantMinutes)
-                        .description(task.getName()).sourceType(ScreenSourceType.TASK)
-                        .sourceId(completion.getId()).occurredOn(LocalDate.now(familyZone))
-                        .createdBy(parent).build());
-            }
+            creditPoints(completion.getChild(), perParticipantPoints, completion, parent);
         }
     }
 
@@ -128,6 +93,18 @@ public class ApprovalService {
             completion.setReviewedAt(Instant.now());
             taskCompletionRepository.save(completion);
         }
+    }
+
+    /** El ledger només admet imports positius: una part de 0 (1 punt entre 2 fills) no hi
+     * deixa cap moviment. */
+    private void creditPoints(ChildProfile child, int points, TaskCompletion completion, User parent) {
+        if (points <= 0) {
+            return;
+        }
+        pointsTransactionRepository.save(PointsTransaction.builder()
+                .child(child).transactionType(TransactionType.CREDIT).points(points)
+                .description(completion.getTask().getName()).sourceType(PointsSourceType.TASK)
+                .sourceId(completion.getId()).createdBy(parent).build());
     }
 
     private void requirePending(TaskCompletion completion) {

@@ -4,15 +4,16 @@ import { useRoute } from 'vue-router'
 import NavIcon from './NavIcon.vue'
 import BadgeCounter from '@/components/base/BadgeCounter.vue'
 
-type IconName = 'home' | 'tasks' | 'target' | 'device' | 'family' | 'check' | 'child' | 'settings'
+type IconName = 'home' | 'tasks' | 'target' | 'device' | 'family' | 'check' | 'child' | 'settings' | 'ticket'
 
 const props = defineProps<{
   items: { name: string; label: string; icon: IconName; badge?: number; badgeColor?: string | null }[]
 }>()
 
 const route = useRoute()
+const activeName = computed(() => route.meta.navItem ?? route.name)
 const activeIndex = computed(() => {
-  const index = props.items.findIndex((item) => item.name === route.name)
+  const index = props.items.findIndex((item) => item.name === activeName.value)
   return index === -1 ? 0 : index
 })
 </script>
@@ -25,7 +26,7 @@ const activeIndex = computed(() => {
       :key="item.name"
       :to="{ name: item.name }"
       class="bottom-nav__item"
-      :class="{ 'bottom-nav__item--active': route.name === item.name }"
+      :class="{ 'bottom-nav__item--active': activeName === item.name }"
     >
       <span class="bottom-nav__icon">
         <NavIcon :name="item.icon" />

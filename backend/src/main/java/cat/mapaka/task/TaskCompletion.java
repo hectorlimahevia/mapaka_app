@@ -55,12 +55,18 @@ public class TaskCompletion {
     @Column(name = "review_comment")
     private String reviewComment;
 
-    /** Snapshot de la recompensa vigent en el moment de marcar la tasca (Família+.pdf 13.1) — no canvia mai. */
+    /** Diners i minuts només de finalitzacions anteriors al Prompt 17: es conserven com a
+     * històric i les noves els deixen a 0. */
+    @Builder.Default
     @Column(name = "reward_money", nullable = false, precision = 10, scale = 2)
-    private BigDecimal rewardMoney;
+    private BigDecimal rewardMoney = BigDecimal.ZERO;
 
     @Column(name = "reward_screen_minutes", nullable = false)
     private int rewardScreenMinutes;
+
+    /** Snapshot dels punts de la tasca en el moment de marcar-la com a feta — no canvia mai. */
+    @Column(name = "reward_points", nullable = false)
+    private int rewardPoints;
 
     /** Totes les files creades juntes en una mateixa finalització col·laborativa comparteixen
      * aquest valor (Prompt 15) — una finalització individual també en genera un, perquè
