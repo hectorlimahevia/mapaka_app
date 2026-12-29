@@ -21,6 +21,9 @@ const loading = ref(true)
 const viewMode = ref<'tasks' | 'incomplete'>('tasks')
 const incompleteTasks = ref<IncompleteTaskResponse[]>([])
 const applyingPenaltyKey = ref<string | null>(null)
+const confirmingDeleteId = ref<string | null>(null)
+const deletingId = ref<string | null>(null)
+const deleteError = ref<string | null>(null)
 
 const editingId = ref<string | null>(null)
 const formOpen = ref(false)
@@ -50,7 +53,8 @@ async function load() {
   const familyId = auth.familyId
   if (!familyId) return
   const [tasksRes, childrenRes] = await Promise.all([
-    api.get<TaskManagementResponse[]>('/api/tasks'),
+    // Una tasca eliminada queda de baixa al servidor per conservar-ne l'historial: aquí no surt.
+    api.get<TaskManagementResponse[]>('/api/tasks', { params: { active: true } }),
     api.get<ChildDetailResponse[]>(`/api/families/${familyId}/children/detail`),
   ])
   tasks.value = tasksRes.data
@@ -147,9 +151,25 @@ async function submitForm() {
   }
 }
 
-async function deactivate(task: TaskManagementResponse) {
-  await api.delete(`/api/tasks/${task.id}`)
-  await load()
+function askDelete(taskId: string) {
+  deleteError.value = null
+  confirmingDeleteId.value = taskId
+}
+
+async function deleteTask(task: TaskManagementResponse) {
+  if (deletingId.value) return
+  deletingId.value = task.id
+  deleteError.value = null
+  try {
+    await api.delete(`/api/tasks/${task.id}`)
+    tasks.value = tasks.value.filter((other) => other.id !== task.id)
+    confirmingDeleteId.value = null
+    if (editingId.value === task.id) formOpen.value = false
+  } catch (err) {
+    deleteError.value = apiErrorMessage(err)
+  } finally {
+    deletingId.value = null
+  }
 }
 
 onMounted(load)
@@ -190,7 +210,7 @@ onMounted(load)
     <template v-else>
       <p v-if="!loading && tasks.length === 0" class="tasques-parent__empty">{{ t('tasques.parentEmpty') }}</p>
 
-      <BaseCard v-for="task in tasks" :key="task.id" class="task-card" :class="{ 'task-card--inactive': !task.active }">
+      <BaseCard v-for="task in tasks" :key="task.id" class="task-card">
         <div class="task-card__head">
           <span class="task-card__icon" :style="{ background: taskIconColor(task.icon) }"><TaskIcon :name="task.icon" :size="20" /></span>
           <div class="task-card__info">
@@ -201,12 +221,20 @@ onMounted(load)
           </div>
           <div class="task-card__actions">
             <BaseButton variant="accent" @click="startEdit(task)">{{ t('fills.edit') }}</BaseButton>
-            <BaseButton v-if="task.active" variant="danger" @click="deactivate(task)">{{ t('tasques.deactivate') }}</BaseButton>
+            <BaseButton variant="danger" @click="askDelete(task.id)">{{ t('tasques.delete') }}</BaseButton>
           </div>
         </div>
         <div class="task-card__points">
           <span>{{ t('common.pointsGain', { n: task.points }) }}</span>
           <span v-if="task.penaltyPoints > 0" class="task-card__penalty">{{ t('common.pointsLoss', { n: task.penaltyPoints }) }}</span>
+        </div>
+        <div v-if="confirmingDeleteId === task.id" class="task-card__confirm">
+          <p>{{ t('tasques.deleteConfirm', { name: task.name }) }}</p>
+          <p v-if="deleteError" class="tasques-parent__error" role="alert">{{ deleteError }}</p>
+          <div class="task-card__actions">
+            <BaseButton variant="danger" :disabled="!!deletingId" @click="deleteTask(task)">{{ deletingId ? t('common.saving') : t('tasques.deleteConfirmYes') }}</BaseButton>
+            <BaseButton variant="ghost" :disabled="!!deletingId" @click="confirmingDeleteId = null">{{ t('common.cancel') }}</BaseButton>
+          </div>
         </div>
       </BaseCard>
 
@@ -374,8 +402,15 @@ onMounted(load)
   margin-bottom: 0.75rem;
 }
 
-.task-card--inactive {
-  opacity: 0.55;
+.task-card__confirm {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.task-card__confirm p {
+  font-size: 0.85rem;
+  margin: 0 0 0.6rem;
 }
 
 .task-card__head {
