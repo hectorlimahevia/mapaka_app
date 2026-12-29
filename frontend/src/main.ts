@@ -7,6 +7,7 @@ import './assets/base.css'
 import App from './App.vue'
 import router from './router'
 import { i18n, loadLocaleMessages, detectInitialLocale } from './i18n'
+import { setupAppUpdate } from './services/appUpdate'
 import { isNativePlatform } from './services/nfc'
 
 /** El Service Worker de PWA (vite-plugin-pwa) només té sentit a web/iOS Safari — mai dins
@@ -28,8 +29,7 @@ async function setupServiceWorker() {
     return
   }
 
-  const { registerSW } = await import('virtual:pwa-register')
-  registerSW({ immediate: true })
+  await setupAppUpdate(router)
 }
 
 async function bootstrap() {

@@ -18,6 +18,9 @@ export default defineConfig({
       // deixa la pantalla en blanc perquè referencia fitxers JS/CSS que ja no existeixen
       // al bundle nou (bug real trobat en verificar el Prompt 12 en un dispositiu real).
       injectRegister: false,
+      // Amb el registre manual, `autoUpdate` no activa això sol: la versió nova es quedava
+      // instal·lada en espera fins que es tancaven totes les pestanyes, i es veia l'antiga.
+      workbox: { skipWaiting: true, clientsClaim: true },
       manifest: {
         name: 'Mapaka',
         short_name: 'Mapaka',
