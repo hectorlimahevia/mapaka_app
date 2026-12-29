@@ -358,6 +358,24 @@ class ParentScreensIntegrationTest {
 
     @Test
     @Transactional
+    void deletedTask_disappearsForEveryone_butKeepsEarnedPoints() {
+        Fixture f = seed();
+        AuthenticatedUser parent = asParent(f);
+        authenticateAs(parent);
+        Task task = saveTask(f, "Fer el llit", RecurrenceType.DAILY, 15, 5, f.child);
+        approvalController.approve(savePending(task, f.child, 15).getId(), parent);
+
+        taskManagementController.deactivate(task.getId(), parent);
+
+        assertThat(taskManagementController.list(true, null, parent)).isEmpty();
+        assertThat(taskManagementController.incomplete(null, parent)).isEmpty();
+        assertThat(pointsTransactionRepository.balanceFor(f.child.getId())).isEqualTo(15);
+        authenticateAs(asChild(f.child));
+        assertThat(taskController.tasks(f.child.getId(), asChild(f.child))).isEmpty();
+    }
+
+    @Test
+    @Transactional
     void incomplete_sharedTaskDoneByOneChild_doesNotListTheOthers() {
         Fixture f = seed();
         AuthenticatedUser parent = asParent(f);
